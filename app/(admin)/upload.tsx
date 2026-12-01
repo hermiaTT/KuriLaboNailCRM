@@ -1,7 +1,7 @@
 import { t, getLocale, useLanguage } from '../../shared/i18n';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Doodle, EyebrowTitle, Field, HandButton, HandChip, HandRect, Icons, Screen, ScreenHeader } from '../../components/ui';
@@ -31,12 +31,11 @@ export default function AdminUploadScreen() {
     if (params.clientId) setClientId(params.clientId);
     if (params.appointmentId) setAppointmentId(params.appointmentId);
   }, [params.appointmentId, params.clientId]);
-  const names = useMemo(() => new Map(clients.map((client) => [client.id, client.name])), [clients]);
   const visibleAppointments = appointments
     .filter((item) => referenceMode
       ? item.status === 'PENDING_CONFIRMATION' || item.status === 'CONFIRMED'
       : item.status === 'COMPLETED')
-    .filter((item) => !clientId || item.customerId === clientId)
+    .filter((item) => Boolean(clientId) && item.customerId === clientId)
     .slice(0, 20);
   const selectedAppointment = appointments.find((item) => item.id === appointmentId) ?? null;
 
@@ -82,8 +81,8 @@ export default function AdminUploadScreen() {
     <View style={styles.row}><Pressable onPress={pickImages}><HandRect padding={20} radius={radius.lg} dashed><View style={styles.picker}><Text style={styles.plus}>＋</Text><Text style={styles.pickerTitle}>{referenceMode ? t("Choose reference photos") : t("Choose up to 12 photos")}</Text><Text style={styles.meta}>{t("JPEG, PNG, WebP or GIF")}</Text></View></HandRect></Pressable></View>
     {assets.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.previews}>{assets.map((asset) => <View key={asset.uri}><Image source={{ uri: asset.uri }} style={styles.preview} /><Pressable style={styles.remove} onPress={() => setAssets((current) => current.filter((item) => item.uri !== asset.uri))}><Text style={{ color: colors.white }}>×</Text></Pressable></View>)}</ScrollView>}
     {!referenceMode && <View style={styles.row}><HandRect padding={16} radius={radius.lg}><View style={{ gap: 10 }}><Field placeholder={t("Set title (optional)")} value={title} onChangeText={setTitle} /><Field placeholder={t("Description (optional)")} multiline value={description} onChangeText={setDescription} /></View></HandRect></View>}
-    {!referenceMode && <View style={styles.row}><Text style={styles.label}>{t("Client · optional")}</Text><View style={styles.chips}><HandChip active={!clientId} onPress={() => { setClientId(''); setAppointmentId(''); }}>{t("No client")}</HandChip>{clients.slice(0, 12).map((client) => <HandChip key={client.id} active={clientId === client.id} onPress={() => { setClientId(client.id); setAppointmentId(''); }}>{client.name}</HandChip>)}</View></View>}
-    <View style={styles.row}><Text style={styles.label}>{referenceMode ? t("Appointment") : t("Appointment · optional")}</Text><View style={styles.chips}>{!referenceMode && <HandChip active={!appointmentId} onPress={() => setAppointmentId('')}>{t("No appointment")}</HandChip>}{visibleAppointments.map((item) => <HandChip key={item.id} active={appointmentId === item.id} onPress={() => { setAppointmentId(item.id); setClientId(item.customerId); }}>{item.customerName ?? names.get(item.customerId) ?? t("Client")} · {new Intl.DateTimeFormat(getLocale(), { month: 'short', day: 'numeric', timeZone: 'America/Vancouver' }).format(new Date(item.startAt))}</HandChip>)}</View></View>
+    <View style={styles.row}><Text style={styles.label}>{referenceMode ? t("Client") : t("Client · optional")}</Text><View style={styles.chips}>{!referenceMode && <HandChip active={!clientId} onPress={() => { setClientId(''); setAppointmentId(''); }}>{t("No client")}</HandChip>}{clients.slice(0, 12).map((client) => <HandChip key={client.id} active={clientId === client.id} onPress={() => { setClientId(client.id); setAppointmentId(''); }}>{client.name}</HandChip>)}</View></View>
+    <View style={styles.row}><Text style={styles.label}>{referenceMode ? t("Appointment") : t("Completed appointment · optional")}</Text>{!clientId ? <Text style={styles.meta}>{t("Select a client first")}</Text> : <View style={styles.chips}>{!referenceMode && <HandChip active={!appointmentId} onPress={() => setAppointmentId('')}>{t("No appointment")}</HandChip>}{visibleAppointments.map((item) => <HandChip key={item.id} active={appointmentId === item.id} onPress={() => setAppointmentId(item.id)}>{item.serviceName} · {new Intl.DateTimeFormat(getLocale(), { month: 'short', day: 'numeric', timeZone: 'America/Vancouver' }).format(new Date(item.startAt))}</HandChip>)}</View>}</View>
     {error && <Text style={styles.error}>{t(error)}</Text>}{success && <Text style={styles.success}>{referenceMode ? t("Reference photos uploaded ✓") : t("Nail set uploaded ✓")}</Text>}
     <View style={styles.row}><HandButton full size="lg" color={colors.pinkInk} disabled={uploading || !assets.length || (referenceMode && !appointmentId)} onPress={upload}>{uploading ? t("Uploading…") : referenceMode ? t("Upload references") : t("Publish {count} photos", { count: assets.length })}</HandButton><Pressable onPress={() => router.push(referenceMode ? '/(admin)/appointments' : '/(admin)/inspiration')} style={styles.library}><Icons.ChevL color={colors.inkSoft} /><Text style={styles.meta}>{referenceMode ? t("Back to appointments") : t("Back to library")}</Text></Pressable></View>
   </Screen>;
