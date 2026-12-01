@@ -121,6 +121,12 @@ class KuriLaboEndToEndFlowTests {
         String clientToken = registration.get("accessToken").asText();
         String clientId = registration.path("user").path("clientId").asText();
 
+        putJson("/api/v1/admin/users/" + clientId, adminToken, Map.of(
+                "name", clientName,
+                "phone", "+17780000000"
+        )).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Registered client phone cannot be changed by admin."));
+
         mvc.perform(get("/api/v1/services").header("Authorization", bearer(clientToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == '" + createdServiceId + "')].price", hasItem(110.0)));
@@ -136,6 +142,26 @@ class KuriLaboEndToEndFlowTests {
                 .andExpect(jsonPath("$.status").value("PENDING_CONFIRMATION"))
                 .andReturn().getResponse().getContentAsString());
         String appointmentId = requested.get("id").asText();
+
+        putJson("/api/v1/admin/appointments/" + appointmentId + "/visit-details", adminToken, Map.of(
+                "estimatedPrice", 135.00,
+                "serviceNotes", "Estimate after reviewing references"
+        )).andExpect(status().isOk())
+                .andExpect(jsonPath("$.estimatedPrice").value(135.00))
+                .andExpect(jsonPath("$.finalPrice").isEmpty());
+
+        putJson("/api/v1/admin/appointments/" + appointmentId + "/visit-details", adminToken, Map.of(
+                "estimatedPrice", 135.00,
+                "finalPrice", 150.00
+        )).andExpect(status().isConflict());
+
+        putJson("/api/v1/admin/appointments/" + appointmentId + "/schedule", adminToken, Map.of(
+                "date", bookingDate.toString(),
+                "startTime", "09:30",
+                "endTime", "11:00"
+        )).andExpect(status().isOk())
+                .andExpect(jsonPath("$.durationMinutes").value(90))
+                .andExpect(jsonPath("$.startAt").isNotEmpty());
 
         MockMultipartFile referenceImage = new MockMultipartFile("files", "reference.png", "image/png", new byte[] {4, 3, 2, 1});
         mvc.perform(multipart("/api/v1/appointments/" + appointmentId + "/references")
@@ -158,6 +184,20 @@ class KuriLaboEndToEndFlowTests {
                 "endTime", "14:30",
                 "reason", "E2E blocked time"
         )).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/appointments/" + appointmentId + "/availability")
+                        .param("date", bookingDate.toString())
+                        .header("Authorization", bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.durationMinutes").value(90))
+                .andExpect(jsonPath("$.availableWindows[0].startTime").value("08:00:00"))
+                .andExpect(jsonPath("$.availableWindows[0].endTime").value("14:00:00"))
+                .andExpect(jsonPath("$.busyPeriods[0].type").value("BLOCK"))
+                .andExpect(jsonPath("$.busyPeriods[0].label").value("E2E blocked time"));
+        putJson("/api/v1/admin/appointments/" + appointmentId + "/schedule", adminToken, Map.of(
+                "date", bookingDate.toString(),
+                "startTime", "14:00",
+                "endTime", "15:30"
+        )).andExpect(status().isConflict());
 
         mvc.perform(get("/api/v1/availability")
                         .param("date", bookingDate.toString())
@@ -181,6 +221,38 @@ class KuriLaboEndToEndFlowTests {
                 .andReturn().getResponse().getContentAsString());
         String guestAppointmentId = guestAppointment.get("id").asText();
 
+        MockMultipartFile adminReferenceImage = new MockMultipartFile(
+                "files", "admin-reference.png", "image/png", new byte[] {7, 6, 5}
+        );
+        mvc.perform(multipart("/api/v1/admin/appointments/" + guestAppointmentId + "/references")
+                        .file(adminReferenceImage)
+                        .header("Authorization", bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.referenceImages.length()").value(1));
+
+        LocalDate adminCancelledDate = adminBookingDate.plusDays(1);
+        JsonNode adminCancelledAppointment = json(postJson("/api/v1/admin/appointments", adminToken, Map.of(
+                "customerId", guestId,
+                "serviceId", basicServiceId,
+                "customServiceName", "",
+                "date", adminCancelledDate.toString(),
+                "startTime", "10:00",
+                "endTime", "12:00",
+                "note", "E2E admin cancellation"
+        )).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String adminCancelledAppointmentId = adminCancelledAppointment.get("id").asText();
+        postJson("/api/v1/admin/appointments/" + adminCancelledAppointmentId + "/cancel", adminToken, Map.of(
+                "reason", "E2E cancelled by admin"
+        )).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        mvc.perform(get("/api/v1/availability")
+                        .param("date", adminCancelledDate.toString())
+                        .param("serviceId", basicServiceId)
+                        .header("Authorization", bearer(clientToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots[?(@.startTime == '10:00:00')].available", hasItem(true)));
+
         LocalDate rangeStart = bookingDate.plusDays(20);
         LocalDate rangeEnd = rangeStart.plusDays(6);
         postJson("/api/v1/admin/availability-blocks", adminToken, Map.of(
@@ -195,10 +267,30 @@ class KuriLaboEndToEndFlowTests {
                         .header("Authorization", bearer(clientToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.slots[?(@.available == true)]").isEmpty());
+        mvc.perform(get("/api/v1/availability/blocked-dates")
+                        .param("from", rangeStart.minusDays(1).toString())
+                        .param("to", rangeEnd.plusDays(1).toString())
+                        .header("Authorization", bearer(clientToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dates.length()").value(7))
+                .andExpect(jsonPath("$.dates[0]").value(rangeStart.toString()))
+                .andExpect(jsonPath("$.dates[6]").value(rangeEnd.toString()));
+
+        MockMultipartFile rejectedGuestWork = new MockMultipartFile(
+                "files", "rejected-guest-work.png", "image/png", new byte[] {5, 6, 7}
+        );
+        mvc.perform(multipart("/api/v1/admin/nail-sets")
+                        .file(rejectedGuestWork)
+                        .param("appointmentId", guestAppointmentId)
+                        .param("title", "Confirmed appointment work")
+                        .header("Authorization", bearer(adminToken)))
+                .andExpect(status().isConflict());
 
         MockMultipartFile guestImage = new MockMultipartFile("files", "guest.png", "image/png", new byte[] {5, 6, 7});
         mvc.perform(multipart("/api/v1/admin/nail-sets")
-                        .file(guestImage).param("appointmentId", guestAppointmentId).param("title", "Guest history set")
+                        .file(guestImage)
+                        .param("clientId", guestId)
+                        .param("title", "Guest history set")
                         .header("Authorization", bearer(adminToken)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.clientId").value(guestId));
 
@@ -211,7 +303,8 @@ class KuriLaboEndToEndFlowTests {
                 .andExpect(jsonPath("$[?(@.id == '" + guestAppointmentId + "')].customerId", hasItem(clientId)));
         mvc.perform(get("/api/v1/nail-sets/mine").header("Authorization", bearer(clientToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.appointmentId == '" + guestAppointmentId + "')].title", hasItem("Guest history set")));
+                .andExpect(jsonPath("$[*].title", hasItem("Guest history set")))
+                .andExpect(jsonPath("$[?(@.title == 'Guest history set')].clientId", hasItem(clientId)));
 
         JsonNode pastVisit = json(postJson("/api/v1/admin/appointments/history", adminToken, Map.of(
                 "customerId", clientId,

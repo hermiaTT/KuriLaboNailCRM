@@ -31,6 +31,7 @@ export type Appointment = {
 
 export type AdminAppointment = Appointment & {
   serviceNotes: string | null;
+  estimatedPrice: number | null;
   finalPrice: number | null;
 };
 
@@ -76,6 +77,10 @@ export type Availability = {
   serviceId: string;
   durationMinutes: number;
   slots: AvailabilitySlot[];
+};
+
+export type BlockedDates = {
+  dates: string[];
 };
 
 export type AdminUser = {

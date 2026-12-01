@@ -1,4 +1,5 @@
 import { t, getLocale, useLanguage } from '../../shared/i18n';
+import * as ImagePicker from 'expo-image-picker';
 import React, { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -41,8 +42,11 @@ function fmtDate(iso: string) {
   });
 }
 
-function timeTag(iso: string) {
-  const start = new Date(iso).getTime();
+const HISTORY_STATUSES = new Set<Appointment['status']>(['CANCELLED', 'REJECTED', 'COMPLETED', 'NO_SHOW']);
+
+function timeTag(visit: Appointment) {
+  if (HISTORY_STATUSES.has(visit.status)) return 'past';
+  const start = new Date(visit.startAt).getTime();
   if (Math.abs(start - Date.now()) < 24 * 60 * 60 * 1000) return 'today';
   return start > Date.now() ? 'upcoming' : 'past';
 }
@@ -65,12 +69,14 @@ export default function AppointmentsScreen() {
   const [loading, setLoading] = useState(true);
   const [visits, setVisits] = useState<Visit[]>([]);
   const [activeVisit, setActiveVisit] = useState<Visit | null>(null);
+  const [referenceVisit, setReferenceVisit] = useState<Visit | null>(null);
   const [unlinkedSets, setUnlinkedSets] = useState<NailSet[]>([]);
   const [activeSet, setActiveSet] = useState<NailSet | null>(null);
   const [contact, setContact] = useState<SalonContact | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Visit | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [uploadingReferenceId, setUploadingReferenceId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(
@@ -115,6 +121,38 @@ export default function AppointmentsScreen() {
     finally { setBusy(false); }
   }
 
+  async function addReferencePhotos(visit: Visit) {
+    const remaining = 6 - visit.referenceImages.length;
+    if (remaining <= 0) return;
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) { setError("Photo library access is required."); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      orderedSelection: true,
+      quality: 0.85,
+      selectionLimit: remaining,
+    });
+    if (result.canceled || result.assets.length === 0) return;
+    const body = new FormData();
+    result.assets.forEach((asset, index) => body.append('files', {
+      uri: asset.uri,
+      name: asset.fileName || `reference-${index + 1}.jpg`,
+      type: asset.mimeType || 'image/jpeg',
+    } as any));
+    setUploadingReferenceId(visit.id);
+    setError(null);
+    try {
+      const updated = await api<Appointment>(`/api/v1/appointments/${visit.id}/references`, { method: 'POST', body });
+      setVisits((current) => current.map((item) => item.id === updated.id ? { ...item, ...updated } : item));
+      setReferenceVisit(null);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Unable to upload reference photos.");
+    } finally {
+      setUploadingReferenceId(null);
+    }
+  }
+
   return (
     <Screen>
       <ScreenHeader
@@ -145,36 +183,38 @@ export default function AppointmentsScreen() {
             const contactOnly = v.status === 'CONFIRMED' && new Date(v.startAt).getTime() > Date.now() && !canCancel;
             return (
               <HandRect key={v.id} padding={16} radius={radius.lg}>
-                <View style={styles.head}>
-                  <View>
-                    <Text style={styles.date}>{fmtDate(v.startAt)}</Text>
-                    <Text style={styles.time}>
-                      {fmtTime(v.startAt)} – {fmtTime(v.endAt)}
-                    </Text>
+                <View style={styles.visitContent}>
+                  <View style={styles.visitCopy}>
+                    <View style={styles.head}>
+                      <View>
+                        <Text style={styles.date}>{fmtDate(v.startAt)}</Text>
+                        <Text style={styles.time}>{fmtTime(v.startAt)} – {fmtTime(v.endAt)}</Text>
+                      </View>
+                      <StatusBadge status={uiStatus(v.status)}/>
+                    </View>
+                    <View style={styles.divider}/>
+                    <View style={styles.foot}>
+                      <Text style={styles.tag}>{timeTag(v)}</Text>
+                      {canCancel ? <Pressable style={styles.detailBtn} onPress={() => setCancelTarget(v)}><Text style={styles.cancelText}>{t("request cancellation")}</Text></Pressable> : hasImages && (
+                        <Pressable style={styles.detailBtn} onPress={() => setActiveVisit(v)}>
+                          <Text style={styles.detailText}>{t("details")}</Text>
+                          <Icons.Chev color={colors.pinkInk} size={14}/>
+                        </Pressable>
+                      )}
+                    </View>
+                    {v.status === 'CANCELLATION_REQUESTED' && <Text style={styles.hint}>{t("Cancellation requested — this time remains reserved until Kuri reviews it.")}</Text>}
+                    {contactOnly && <Text style={styles.hint}>{t("Within 24 hours — contact Kuri directly if you need help.")}</Text>}
+                    {v.status === 'COMPLETED' && hasImages && (
+                      <View style={styles.doneInfo}>
+                        <Pressable style={styles.thumbRow} onPress={() => setActiveVisit(v)}>
+                          {v.images.slice(0, 4).map((img) => <Image key={img.id} source={{ uri: mediaUrl(img.url) }} style={styles.thumb} />)}
+                        </Pressable>
+                      </View>
+                    )}
                   </View>
-                  <StatusBadge status={uiStatus(v.status)}/>
+                  {v.referenceImages.length > 0 && <Pressable style={styles.referenceColumn} onPress={() => setReferenceVisit(v)}>{v.referenceImages.map((img) => <Image key={img.id} source={{ uri: mediaUrl(img.url) }} style={styles.referenceThumb} />)}</Pressable>}
                 </View>
-                <View style={styles.divider}/>
-                <View style={styles.foot}>
-                  <Text style={styles.tag}>{timeTag(v.startAt)}</Text>
-                  {canCancel ? <Pressable style={styles.detailBtn} onPress={() => setCancelTarget(v)}><Text style={styles.cancelText}>{t("request cancellation")}</Text></Pressable> : hasImages && (
-                    <Pressable style={styles.detailBtn} onPress={() => setActiveVisit(v)}>
-                      <Text style={styles.detailText}>{t("details")}</Text>
-                      <Icons.Chev color={colors.pinkInk} size={14}/>
-                    </Pressable>
-                  )}
-                </View>
-                {v.status === 'CANCELLATION_REQUESTED' && <Text style={styles.hint}>{t("Cancellation requested — this time remains reserved until Kuri reviews it.")}</Text>}
-                {contactOnly && <Text style={styles.hint}>{t("Within 24 hours — contact Kuri directly if you need help.")}</Text>}
-                {v.status === 'COMPLETED' && hasImages && (
-                  <View style={styles.doneInfo}>
-                    <Pressable style={styles.thumbRow} onPress={() => setActiveVisit(v)}>
-                      {v.images.slice(0, 4).map((img) => (
-                        <Image key={img.id} source={{ uri: mediaUrl(img.url) }} style={styles.thumb} />
-                      ))}
-                    </Pressable>
-                  </View>
-                )}
+                {(v.status === 'PENDING_CONFIRMATION' || v.status === 'CONFIRMED') && v.referenceImages.length < 6 && <Pressable disabled={uploadingReferenceId !== null} style={styles.addReferenceButton} onPress={() => void addReferencePhotos(v)}><Text style={styles.addReferenceText}>{uploadingReferenceId === v.id ? t("Uploading photos…") : t("+ Add photos")}</Text></Pressable>}
               </HandRect>
             );
           })}
@@ -212,6 +252,11 @@ export default function AppointmentsScreen() {
         onClose={() => { setActiveVisit(null); setActiveSet(null); }}
         images={(activeVisit?.images ?? activeSet?.images ?? []).map((image) => ({ id: image.id, image_url: mediaUrl(image.url) }))}
       />
+      <NailCardModal
+        visible={Boolean(referenceVisit)}
+        onClose={() => setReferenceVisit(null)}
+        images={(referenceVisit?.referenceImages ?? []).map((image) => ({ id: image.id, image_url: mediaUrl(image.url) }))}
+      />
 
       <Modal transparent visible={Boolean(cancelTarget)} animationType="fade" onRequestClose={() => setCancelTarget(null)}><Pressable style={styles.backdrop} onPress={() => setCancelTarget(null)}><Pressable style={styles.modal} onPress={() => undefined}><HandRect padding={20} radius={radius.xl}><Text style={styles.modalTitle}>{t("Request cancellation")}</Text><Text style={styles.modalBody}>{t("Kuri will review the request. Your appointment remains reserved until it is approved.")}</Text><Field containerStyle={{ marginVertical: 14 }} placeholder={t("Reason (optional)")} multiline value={cancelReason} onChangeText={setCancelReason} /><HandButton full color={colors.pinkInk} disabled={busy} onPress={requestCancellation}>{busy ? t("Sending…") : t("Send request")}</HandButton></HandRect></Pressable></Pressable></Modal>
     </Screen>
@@ -232,6 +277,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     gap: 12,
   },
+  visitContent: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
+  visitCopy: { flex: 1, minWidth: 0 },
   head: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -278,6 +325,10 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   doneInfo: { marginTop: 10, gap: 6 },
+  referenceColumn: { width: 77, flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  referenceThumb: { width: 36, height: 36, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.creamHair },
+  addReferenceButton: { alignSelf: 'flex-end', marginTop: 10, paddingVertical: 7, paddingHorizontal: 11, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.blueInk, borderRadius: 999, backgroundColor: colors.blueSoft },
+  addReferenceText: { fontFamily: fonts.mono, fontSize: 8, color: colors.blueInk, textTransform: 'uppercase' },
   priceText: {
     fontFamily: fonts.display, fontSize: 15, color: colors.ink, letterSpacing: letterSpacing.display,
   },
