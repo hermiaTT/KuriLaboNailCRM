@@ -8,11 +8,11 @@ RUN npm run build
 
 FROM maven:3.9-eclipse-temurin-21 AS api-build
 WORKDIR /build/api
+ENV MAVEN_OPTS="-Xmx384m -XX:MaxMetaspaceSize=192m -Djava.awt.headless=true"
 COPY backend/kuri-api/pom.xml ./
-RUN mvn -B dependency:go-offline
 COPY backend/kuri-api/src ./src
 COPY --from=web-build /build/web/dist ./src/main/resources/static
-RUN mvn -B -DskipTests package
+RUN mvn -B -DskipTests -Dmaven.javadoc.skip=true package
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
