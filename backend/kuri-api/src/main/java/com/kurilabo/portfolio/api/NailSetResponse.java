@@ -11,7 +11,7 @@ public record NailSetResponse(
         UUID clientId,
         UUID appointmentId,
         String title,
-        String description,
+        List<TagResponse> tags,
         Instant createdAt,
         boolean favorited,
         List<NailSetImageResponse> images
@@ -22,7 +22,7 @@ public record NailSetResponse(
                 nailSet.getClient() == null ? null : nailSet.getClient().getId(),
                 nailSet.getAppointment() == null ? null : nailSet.getAppointment().getId(),
                 nailSet.getTitle(),
-                nailSet.getDescription(),
+                nailSet.getTags().stream().map(tag -> new TagResponse(tag.getId(), tag.getName())).toList(),
                 nailSet.getCreatedAt(),
                 favorited,
                 nailSet.getMedia().stream()
@@ -36,5 +36,8 @@ public record NailSetResponse(
     }
 
     public record NailSetImageResponse(UUID id, String url, int displayOrder) {
+    }
+
+    public record TagResponse(UUID id, String name) {
     }
 }

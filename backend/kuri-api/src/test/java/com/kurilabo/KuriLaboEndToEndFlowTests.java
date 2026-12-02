@@ -23,10 +23,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -327,16 +329,27 @@ class KuriLaboEndToEndFlowTests {
                 .andExpect(jsonPath("$.finalPrice").value(145.50))
                 .andExpect(jsonPath("$.serviceNotes").value("E2E updated products and technique"));
 
+        JsonNode chromeTag = json(postJson("/api/v1/admin/inspiration-tags", adminToken, Map.of(
+                "name", "Chrome"
+        )).andExpect(status().isOk()).andExpect(jsonPath("$.usageCount").value(0))
+                .andReturn().getResponse().getContentAsString());
+        String chromeTagId = chromeTag.get("id").asText();
+        JsonNode archiveTag = json(postJson("/api/v1/admin/inspiration-tags", adminToken, Map.of(
+                "name", "Archive"
+        )).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String archiveTagId = archiveTag.get("id").asText();
+
         MockMultipartFile image = new MockMultipartFile("files", "e2e.png", "image/png", new byte[] {1, 2, 3, 4});
         JsonNode uploadedSet = json(mvc.perform(multipart("/api/v1/admin/nail-sets")
                         .file(image)
                         .param("appointmentId", pastVisitId)
                         .param("title", "E2E nail set")
-                        .param("description", "E2E linked gallery")
+                        .param("tagIds", chromeTagId, archiveTagId)
                         .header("Authorization", bearer(adminToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.clientId").value(clientId))
                 .andExpect(jsonPath("$.appointmentId").value(pastVisitId))
+                .andExpect(jsonPath("$.tags[*].name", hasItems("Archive", "Chrome")))
                 .andExpect(jsonPath("$.images.length()").value(1))
                 .andReturn().getResponse().getContentAsString());
         String uploadedSetId = uploadedSet.get("id").asText();
@@ -356,17 +369,26 @@ class KuriLaboEndToEndFlowTests {
 
         putJson("/api/v1/admin/nail-sets/" + uploadedSetId, adminToken, Map.of(
                 "title", "E2E nail set relinked",
-                "description", "Client-only history after relink",
+                "tagIds", List.of(archiveTagId),
                 "clientId", clientId
         )).andExpect(status().isOk())
                 .andExpect(jsonPath("$.clientId").value(clientId))
+                .andExpect(jsonPath("$.tags.length()").value(1))
+                .andExpect(jsonPath("$.tags[0].name").value("Archive"))
                 .andExpect(jsonPath("$.appointmentId").isEmpty());
         putJson("/api/v1/admin/nail-sets/" + uploadedSetId, adminToken, Map.of(
                 "title", "E2E nail set",
-                "description", "E2E linked gallery",
+                "tagIds", List.of(chromeTagId, archiveTagId),
                 "appointmentId", pastVisitId
         )).andExpect(status().isOk())
                 .andExpect(jsonPath("$.appointmentId").value(pastVisitId));
+
+        putJson("/api/v1/admin/inspiration-tags/" + archiveTagId, adminToken, Map.of(
+                "name", "Archive",
+                "active", false
+        )).andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.usageCount").value(1));
 
         mvc.perform(get("/api/v1/appointments/me").header("Authorization", bearer(clientToken)))
                 .andExpect(status().isOk())

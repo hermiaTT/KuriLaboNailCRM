@@ -38,7 +38,7 @@ public class AdminNailSetController {
             @RequestParam(required = false) UUID clientId,
             @RequestParam(required = false) UUID appointmentId,
             @RequestParam(required = false) String title,
-            @RequestParam(required = false) String description,
+            @RequestParam(required = false) List<UUID> tagIds,
             @RequestParam("files") List<MultipartFile> files
     ) {
         return nailSetService.create(
@@ -46,7 +46,7 @@ public class AdminNailSetController {
                 clientId,
                 appointmentId,
                 title,
-                description,
+                tagIds,
                 files
         );
     }

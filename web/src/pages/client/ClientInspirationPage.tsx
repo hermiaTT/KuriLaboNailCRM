@@ -1,5 +1,5 @@
 import { t, useLanguage } from '../../lib/i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { NailSetGallery } from '../../components/NailSetGallery';
 import { PageHeading } from '../../components/UI';
@@ -9,6 +9,7 @@ import type { NailSet } from '../../types';
 export function ClientInspirationPage() {
   useLanguage();
   const [items, setItems] = useState<NailSet[]>([]);
+  const [selectedTagId, setSelectedTagId] = useState('all');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -27,12 +28,19 @@ export function ClientInspirationPage() {
     }
   }
 
+  const tags = useMemo(() => {
+    const byId = new Map(items.flatMap((item) => item.tags).map((tag) => [tag.id, tag]));
+    return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [items]);
+  const filteredItems = selectedTagId === 'all' ? items : items.filter((item) => item.tags.some((tag) => tag.id === selectedTagId));
+
   return (
     <div className="client-page inspiration-page">
       <PageHeading eyebrow={t("FIND YOUR NEXT LOOK")} title={t("Inspiration")} />
       <div className="client-inspiration-intro"><span>✿</span><p>{t("Browse full nail sets and save the ones you want to remember.")}</p></div>
       {error && <div className="form-notice">{t(error)}</div>}
-      <NailSetGallery items={items} onFavorite={(item) => void toggleFavorite(item)} />
+      {tags.length > 0 && <div className="inspiration-tag-filters"><button className={selectedTagId === 'all' ? 'selected' : ''} onClick={() => setSelectedTagId('all')}>{t("All")}</button>{tags.map((tag) => <button className={selectedTagId === tag.id ? 'selected' : ''} onClick={() => setSelectedTagId(tag.id)} key={tag.id}>#{tag.name}</button>)}</div>}
+      <NailSetGallery items={filteredItems} onFavorite={(item) => void toggleFavorite(item)} />
     </div>
   );
 }

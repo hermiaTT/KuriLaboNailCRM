@@ -230,7 +230,7 @@ export default function AppointmentsScreen() {
                   </View>
                   <Icons.Photos color={colors.pinkInk} />
                 </View>
-                {set.description && <Text style={styles.hint}>{set.description}</Text>}
+                {set.tags.length > 0 && <Text style={styles.hint}>{set.tags.map((tag) => `#${tag.name}`).join(' · ')}</Text>}
                 <Text style={styles.setLink}>{t("View")}{set.images.length} {t("photo")}{getLocale() === 'en-US' && set.images.length !== 1 ? 's' : ''} →</Text>
               </HandRect>
             </Pressable>

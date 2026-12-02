@@ -145,12 +145,22 @@ export type NailSetImage = {
   displayOrder: number;
 };
 
+export type NailSetTag = {
+  id: string;
+  name: string;
+};
+
+export type InspirationTag = NailSetTag & {
+  active: boolean;
+  usageCount: number;
+};
+
 export type NailSet = {
   id: string;
   clientId: string | null;
   appointmentId: string | null;
   title: string;
-  description: string | null;
+  tags: NailSetTag[];
   createdAt: string;
   favorited: boolean;
   images: NailSetImage[];

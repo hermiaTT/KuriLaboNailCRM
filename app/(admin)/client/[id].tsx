@@ -96,7 +96,7 @@ export default function AdminClientDetailScreen() {
         id: item.id,
         date: item.createdAt,
         price: null,
-        description: item.description,
+        description: item.tags.length > 0 ? item.tags.map((tag) => `#${tag.name}`).join(' · ') : null,
         images: item.images,
       }));
       setVisits([...appointmentVisits, ...unlinkedVisits].sort((a, b) => b.date.localeCompare(a.date)));

@@ -14,6 +14,8 @@ import com.kurilabo.portfolio.api.NailSetResponse;
 import com.kurilabo.portfolio.api.UpdateNailSetRequest;
 import com.kurilabo.portfolio.domain.MediaAsset;
 import com.kurilabo.portfolio.domain.NailSet;
+import com.kurilabo.portfolio.domain.InspirationTag;
+import com.kurilabo.portfolio.infrastructure.InspirationTagRepository;
 import com.kurilabo.portfolio.infrastructure.MediaAssetRepository;
 import com.kurilabo.portfolio.infrastructure.NailSetRepository;
 import com.kurilabo.shared.error.ApiException;
@@ -37,8 +39,10 @@ import java.util.stream.Collectors;
 public class NailSetService {
 
     private static final int MAX_IMAGES = 12;
+    private static final int MAX_TAGS = 8;
 
     private final NailSetRepository nailSetRepository;
+    private final InspirationTagRepository inspirationTagRepository;
     private final MediaAssetRepository mediaAssetRepository;
     private final AppointmentRepository appointmentRepository;
     private final AppUserRepository userRepository;
@@ -50,6 +54,7 @@ public class NailSetService {
 
     public NailSetService(
             NailSetRepository nailSetRepository,
+            InspirationTagRepository inspirationTagRepository,
             MediaAssetRepository mediaAssetRepository,
             AppointmentRepository appointmentRepository,
             AppUserRepository userRepository,
@@ -60,6 +65,7 @@ public class NailSetService {
             Clock clock
     ) {
         this.nailSetRepository = nailSetRepository;
+        this.inspirationTagRepository = inspirationTagRepository;
         this.mediaAssetRepository = mediaAssetRepository;
         this.appointmentRepository = appointmentRepository;
         this.userRepository = userRepository;
@@ -76,7 +82,7 @@ public class NailSetService {
             UUID clientId,
             UUID appointmentId,
             String title,
-            String description,
+            List<UUID> tagIds,
             List<MultipartFile> files
     ) {
         if (files == null || files.isEmpty()) {
@@ -104,6 +110,7 @@ public class NailSetService {
 
         Instant now = clock.instant();
         String normalizedTitle = blankToNull(title);
+        List<InspirationTag> tags = resolveTags(tagIds);
         if (normalizedTitle == null) {
             normalizedTitle = appointment == null ? "Kuri Labo set" : appointment.getServiceNameSnapshot();
         }
@@ -112,7 +119,7 @@ public class NailSetService {
                 client,
                 appointment,
                 normalizedTitle,
-                blankToNull(description),
+                tags,
                 admin,
                 now
         );
@@ -204,7 +211,7 @@ public class NailSetService {
                 client,
                 appointment,
                 request.title().trim(),
-                blankToNull(request.description()),
+                resolveTags(request.tagIds()),
                 now
         );
         outboxEventRepository.save(new OutboxEvent(
@@ -284,6 +291,7 @@ public class NailSetService {
         payload.put("nailSetId", nailSet.getId().toString());
         payload.put("clientId", nailSet.getClient() == null ? null : nailSet.getClient().getId().toString());
         payload.put("appointmentId", nailSet.getAppointment() == null ? null : nailSet.getAppointment().getId().toString());
+        payload.put("tagIds", nailSet.getTags().stream().map(tag -> tag.getId().toString()).toList());
         payload.put("imageCount", nailSet.getMedia().size());
         payload.put("published", true);
         return payload;
@@ -291,5 +299,18 @@ public class NailSetService {
 
     private String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private List<InspirationTag> resolveTags(List<UUID> tagIds) {
+        if (tagIds == null || tagIds.isEmpty()) return List.of();
+        List<UUID> uniqueIds = tagIds.stream().distinct().toList();
+        if (uniqueIds.size() > MAX_TAGS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "A nail set can have up to 8 tags.");
+        }
+        List<InspirationTag> tags = inspirationTagRepository.findAllById(uniqueIds);
+        if (tags.size() != uniqueIds.size()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "One or more selected tags no longer exist.");
+        }
+        return tags;
     }
 }

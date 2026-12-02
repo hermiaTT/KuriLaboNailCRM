@@ -1,5 +1,5 @@
 import { t, useLanguage } from '../../shared/i18n';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
@@ -53,11 +53,15 @@ export default function InspirationScreen() {
     }, []),
   );
 
-  const CATEGORIES = [
-    { id: 'all', label: 'all', count: collections.length },
-  ];
+  const CATEGORIES = useMemo(() => {
+    const tags = new Map(collections.flatMap((item) => item.tags).map((tag) => [tag.id, tag.name]));
+    return [
+      { id: 'all', label: 'all', count: collections.length },
+      ...Array.from(tags, ([id, label]) => ({ id, label, count: collections.filter((item) => item.tags.some((tag) => tag.id === id)).length })),
+    ];
+  }, [collections]);
 
-  const filtered = collections;
+  const filtered = cat === 'all' ? collections : collections.filter((item) => item.tags.some((tag) => tag.id === cat));
   const leftCol = filtered.filter((_, i) => i % 2 === 0);
   const rightCol = filtered.filter((_, i) => i % 2 === 1);
 
@@ -164,7 +168,7 @@ export default function InspirationScreen() {
                         <Text style={styles.cardTitle} numberOfLines={1}>
                           {c.title ?? t("Design")}
                         </Text>
-                        {c.description ? <Text style={styles.cardTag} numberOfLines={1}>{c.description}</Text> : null}
+                        {c.tags.length > 0 ? <Text style={styles.cardTag} numberOfLines={1}>{c.tags.map((tag) => `#${tag.name}`).join(' · ')}</Text> : null}
                       </View>
                     </HandRect>
                   </Pressable>

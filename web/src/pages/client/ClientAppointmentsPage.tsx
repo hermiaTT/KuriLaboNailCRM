@@ -164,7 +164,7 @@ export function ClientAppointmentsPage() {
               </article>
             );
           })}
-          {unlinkedHistory.map((item) => <article key={item.id} className="client-appointment-row past-appointment-row client-only-history-row"><div className="date-block archive-date-block"><span>✿</span><small>{t("set")}</small></div><div className="client-appt-copy"><div><h3>{item.title}</h3><span className="history-only-label">{t("nail history")}</span></div>{item.description && <small>{item.description}</small>}</div><button className="history-photo-button" onClick={() => openNailSet(item)}><img src={item.images[0]?.url} alt="" /><span>{t("View")}{item.images.length} {t("photo")}{getLocale() === 'en-US' && item.images.length !== 1 ? 's' : ''}</span></button></article>)}
+          {unlinkedHistory.map((item) => <article key={item.id} className="client-appointment-row past-appointment-row client-only-history-row"><div className="date-block archive-date-block"><span>✿</span><small>{t("set")}</small></div><div className="client-appt-copy"><div><h3>{item.title}</h3><span className="history-only-label">{t("nail history")}</span></div>{item.tags.length > 0 && <small>{item.tags.map((tag) => `#${tag.name}`).join(' · ')}</small>}</div><button className="history-photo-button" onClick={() => openNailSet(item)}><img src={item.images[0]?.url} alt="" /><span>{t("View")}{item.images.length} {t("photo")}{getLocale() === 'en-US' && item.images.length !== 1 ? 's' : ''}</span></button></article>)}
         </PaperCard>
       </section>
 

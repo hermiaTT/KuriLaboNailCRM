@@ -296,7 +296,7 @@ export default function AdminDashboardScreen() {
           <View style={styles.row}>
             <HandRect padding={16} radius={radius.lg} fill={colors.blueSoft} stroke={colors.blueInk}>
               <View style={styles.ctaRow}>
-                <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.ctaTitle}>{t("Service menu")}</Text><Text style={styles.ctaBody}>{t("Add, edit or disable treatments.")}</Text></View>
+                <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.ctaTitle}>{t("Management")}</Text><Text style={styles.ctaBody}>{t("Manage services and inspiration tags.")}</Text></View>
                 <HandButton color={colors.blueInk} size="sm" onPress={() => router.push('/(admin)/services')}>{t("Manage")}</HandButton>
               </View>
             </HandRect>

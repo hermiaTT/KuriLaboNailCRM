@@ -7,7 +7,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View
 import { Doodle, EyebrowTitle, Field, HandButton, HandChip, HandRect, Icons, Screen, ScreenHeader } from '../../components/ui';
 import { colors, fonts, radius, spacing } from '../../constants/theme';
 import { api, ApiError } from '../../lib/api';
-import type { AdminUser, Appointment, NailSet } from '../../types/api';
+import type { AdminUser, Appointment, InspirationTag, NailSet } from '../../types/api';
 
 export default function AdminUploadScreen() {
   useLanguage();
@@ -17,15 +17,16 @@ export default function AdminUploadScreen() {
   const [assets, setAssets] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [clients, setClients] = useState<AdminUser[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [tags, setTags] = useState<InspirationTag[]>([]);
   const [clientId, setClientId] = useState('');
   const [appointmentId, setAppointmentId] = useState('');
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [tagIds, setTagIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
-  const load = useCallback(() => { Promise.all([api<AdminUser[]>('/api/v1/admin/users'), api<Appointment[]>('/api/v1/admin/appointments')]).then(([users, visits]) => { setClients(users.filter((user) => user.role === 'USER')); setAppointments(visits); }).catch(() => setError("Unable to load clients and appointments.")); }, []);
+  const load = useCallback(() => { Promise.all([api<AdminUser[]>('/api/v1/admin/users'), api<Appointment[]>('/api/v1/admin/appointments'), api<InspirationTag[]>('/api/v1/admin/inspiration-tags')]).then(([users, visits, nextTags]) => { setClients(users.filter((user) => user.role === 'USER')); setAppointments(visits); setTags(nextTags); }).catch(() => setError("Unable to load clients and appointments.")); }, []);
   useFocusEffect(load);
   useEffect(() => {
     if (params.clientId) setClientId(params.clientId);
@@ -58,7 +59,7 @@ export default function AdminUploadScreen() {
     assets.forEach((asset, index) => body.append('files', { uri: asset.uri, name: asset.fileName || `nail-${index + 1}.jpg`, type: asset.mimeType || 'image/jpeg' } as any));
     if (!referenceMode) {
       if (title.trim()) body.append('title', title.trim());
-      if (description.trim()) body.append('description', description.trim());
+      tagIds.forEach((tagId) => body.append('tagIds', tagId));
       if (appointmentId) body.append('appointmentId', appointmentId);
       else if (clientId) body.append('clientId', clientId);
     } else if (!appointmentId) {
@@ -72,7 +73,7 @@ export default function AdminUploadScreen() {
       } else {
         await api<NailSet>('/api/v1/admin/nail-sets', { method: 'POST', body });
       }
-      setAssets([]); setTitle(''); setDescription(''); setClientId(''); setAppointmentId(''); setSuccess(true);
+      setAssets([]); setTitle(''); setTagIds([]); setClientId(''); setAppointmentId(''); setSuccess(true);
     } catch (cause) { setError(cause instanceof ApiError ? cause.message : "Upload failed."); }
     finally { setUploading(false); }
   }
@@ -80,7 +81,7 @@ export default function AdminUploadScreen() {
   return <Screen><ScreenHeader /><EyebrowTitle eyebrow={t("upload")} title={referenceMode ? t("Add reference photos") : t("Add nail work")} trailing={<Doodle kind="sparkle" size={20} color={colors.coral} />} />
     <View style={styles.row}><Pressable onPress={pickImages}><HandRect padding={20} radius={radius.lg} dashed><View style={styles.picker}><Text style={styles.plus}>＋</Text><Text style={styles.pickerTitle}>{referenceMode ? t("Choose reference photos") : t("Choose up to 12 photos")}</Text><Text style={styles.meta}>{t("JPEG, PNG, WebP or GIF")}</Text></View></HandRect></Pressable></View>
     {assets.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.previews}>{assets.map((asset) => <View key={asset.uri}><Image source={{ uri: asset.uri }} style={styles.preview} /><Pressable style={styles.remove} onPress={() => setAssets((current) => current.filter((item) => item.uri !== asset.uri))}><Text style={{ color: colors.white }}>×</Text></Pressable></View>)}</ScrollView>}
-    {!referenceMode && <View style={styles.row}><HandRect padding={16} radius={radius.lg}><View style={{ gap: 10 }}><Field placeholder={t("Set title (optional)")} value={title} onChangeText={setTitle} /><Field placeholder={t("Description (optional)")} multiline value={description} onChangeText={setDescription} /></View></HandRect></View>}
+    {!referenceMode && <><View style={styles.row}><HandRect padding={16} radius={radius.lg}><Field placeholder={t("Set title (optional)")} value={title} onChangeText={setTitle} /></HandRect></View><View style={styles.row}><Text style={styles.label}>{t("Tags · optional")}</Text><View style={styles.chips}>{tags.filter((tag) => tag.active).map((tag) => <HandChip key={tag.id} active={tagIds.includes(tag.id)} onPress={() => setTagIds((current) => current.includes(tag.id) ? current.filter((id) => id !== tag.id) : current.length < 8 ? [...current, tag.id] : current)}>#{tag.name}</HandChip>)}</View>{tags.filter((tag) => tag.active).length === 0 && <Text style={styles.meta}>{t("Create tags in Management first.")}</Text>}</View></>}
     <View style={styles.row}><Text style={styles.label}>{referenceMode ? t("Client") : t("Client · optional")}</Text><View style={styles.chips}>{!referenceMode && <HandChip active={!clientId} onPress={() => { setClientId(''); setAppointmentId(''); }}>{t("No client")}</HandChip>}{clients.slice(0, 12).map((client) => <HandChip key={client.id} active={clientId === client.id} onPress={() => { setClientId(client.id); setAppointmentId(''); }}>{client.name}</HandChip>)}</View></View>
     <View style={styles.row}><Text style={styles.label}>{referenceMode ? t("Appointment") : t("Completed appointment · optional")}</Text>{!clientId ? <Text style={styles.meta}>{t("Select a client first")}</Text> : <View style={styles.chips}>{!referenceMode && <HandChip active={!appointmentId} onPress={() => setAppointmentId('')}>{t("No appointment")}</HandChip>}{visibleAppointments.map((item) => <HandChip key={item.id} active={appointmentId === item.id} onPress={() => setAppointmentId(item.id)}>{item.serviceName} · {new Intl.DateTimeFormat(getLocale(), { month: 'short', day: 'numeric', timeZone: 'America/Vancouver' }).format(new Date(item.startAt))}</HandChip>)}</View>}</View>
     {error && <Text style={styles.error}>{t(error)}</Text>}{success && <Text style={styles.success}>{referenceMode ? t("Reference photos uploaded ✓") : t("Nail set uploaded ✓")}</Text>}
