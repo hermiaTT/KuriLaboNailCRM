@@ -80,6 +80,11 @@ export default function AdminCreateAppointmentScreen() {
   useEffect(() => {
     if (params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)) setDate(new Date(`${params.date}T12:00:00`));
   }, [params.date]);
+  useEffect(() => {
+    if (mode !== 'HISTORY') return;
+    const selectedService = services.find((service) => service.id === serviceId);
+    setPrice(selectedService == null ? '' : Number(selectedService.price).toFixed(2));
+  }, [mode, serviceId, services]);
 
   function changeMode(next: Mode) {
     setMode(next);

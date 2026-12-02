@@ -109,8 +109,8 @@ export default function CollectionScreen() {
                         <Text style={styles.cardDate}>
                           {formatDate(c.createdAt)}
                         </Text>
-                        {c.description ? (
-                          <Text style={styles.cardDesc} numberOfLines={2}>{c.description}</Text>
+                        {c.tags.length > 0 ? (
+                          <Text style={styles.cardDesc} numberOfLines={1}>{c.tags.map((tag) => `#${tag.name}`).join(' · ')}</Text>
                         ) : null}
                         <Text style={styles.cardTag}>{c.title}</Text>
                       </View>

@@ -83,7 +83,9 @@ export default function AdminDashboardScreen() {
   const [todayCount, setTodayCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [weekCount, setWeekCount] = useState(0);
-  const [newUsersCount, setNewUsersCount] = useState(0);
+  const [clientCount, setClientCount] = useState(0);
+  const [nailSetCount, setNailSetCount] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [uploadsCount, setUploadsCount] = useState(0);
   const [todayAppts, setTodayAppts] = useState<TodayAppt[]>([]);
   const [recentClients, setRecentClients] = useState<RecentClient[]>([]);
@@ -98,10 +100,11 @@ export default function AdminDashboardScreen() {
   async function fetchAll() {
     setLoading(true);
     try {
-      const [appointments, allUsers, nailSets] = await Promise.all([
+      const [appointments, allUsers, nailSets, unread] = await Promise.all([
         api<Appointment[]>('/api/v1/admin/appointments'),
         api<AdminUser[]>('/api/v1/admin/users'),
         api<NailSet[]>('/api/v1/inspiration'),
+        api<{ count: number }>('/api/v1/notifications/unread-count').catch(() => ({ count: 0 })),
       ]);
       const clients = allUsers.filter((user) => user.role === 'USER');
       const names = new Map(clients.map((client) => [client.id, client.name]));
@@ -111,13 +114,14 @@ export default function AdminDashboardScreen() {
         .sort((a, b) => a.startAt.localeCompare(b.startAt))
         .map((item) => ({ id: item.id, status: uiStatus(item.status), clientName: item.customerName ?? names.get(item.customerId) ?? t("Client"), startTime: item.startAt, endTime: item.endAt }));
       const weekEnd = Date.now() + 7 * 24 * 60 * 60 * 1000;
-      const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
       const images = nailSets.flatMap((set) => set.images).slice(0, 6).map((image) => ({ id: image.id, image_url: mediaUrl(image.url) }));
       setTodayAppts(merged);
       setTodayCount(merged.length);
       setPendingCount(appointments.filter((item) => item.status === 'PENDING_CONFIRMATION').length);
       setWeekCount(appointments.filter((item) => { const start = new Date(item.startAt).getTime(); return start >= Date.now() && start <= weekEnd; }).length);
-      setNewUsersCount(clients.filter((client) => new Date(client.createdAt).getTime() >= monthStart).length);
+      setClientCount(clients.length);
+      setNailSetCount(nailSets.length);
+      setUnreadNotifications(unread.count);
       setUploadsCount(nailSets.reduce((total, set) => total + set.images.length, 0));
       setRecentClients(clients.slice(0, 3));
       setRecentUploads(images);
@@ -129,10 +133,10 @@ export default function AdminDashboardScreen() {
   const adminInitial = profile?.name?.[0]?.toUpperCase() ?? 'K';
 
   const STAT_TILES = [
-    { v: todayCount,    l: t("today"),     sub: t("{count} pending", { count: pendingCount }), c: colors.pink,   d: 'flower'  as const },
-    { v: weekCount,     l: t("this week"), sub: t("appointments"),              c: colors.blue,   d: 'sparkle' as const },
-    { v: newUsersCount, l: t("new users"), sub: t("this month"),              c: colors.green,  d: 'star'    as const },
-    { v: uploadsCount,  l: t('uploads'),   sub: t("last 30 d"),               c: colors.yellow, d: 'heart'   as const },
+    { v: unreadNotifications, l: t("Notifications"), sub: t("{count} pending", { count: pendingCount }), href: '/(admin)/notifications' as const, c: colors.pink, d: 'flower' as const },
+    { v: weekCount, l: t("Appointments"), sub: t("upcoming visits"), href: '/(admin)/appointments' as const, c: colors.blue, d: 'sparkle' as const },
+    { v: clientCount, l: t("Clients"), sub: t("in your studio"), href: '/(admin)/users' as const, c: colors.green, d: 'star' as const },
+    { v: nailSetCount, l: t("Inspiration"), sub: t("{count} uploaded photos", { count: uploadsCount }), href: '/(admin)/inspiration' as const, c: colors.yellow, d: 'heart' as const },
   ];
 
   return (
@@ -182,9 +186,12 @@ export default function AdminDashboardScreen() {
           <View style={styles.row}>
             <View style={styles.statGrid}>
               {STAT_TILES.map((s, i) => (
-                <View
+                <Pressable
                   key={s.l}
-                  style={[styles.statCell, { transform: [{ rotate: i % 2 === 0 ? '-0.5deg' : '0.6deg' }] }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={s.l}
+                  onPress={() => router.push(s.href)}
+                  style={({ pressed }) => [styles.statCell, pressed && styles.statCellPressed, { transform: [{ rotate: i % 2 === 0 ? '-0.5deg' : '0.6deg' }] }]}
                 >
                   <HandRect padding={14} radius={radius.md}>
                     <View style={styles.statTop}>
@@ -194,7 +201,7 @@ export default function AdminDashboardScreen() {
                     <Text style={styles.statLabel}>{s.l}</Text>
                     <Text style={styles.statSub}>{s.sub}</Text>
                   </HandRect>
-                </View>
+                </Pressable>
               ))}
             </View>
           </View>
@@ -296,7 +303,7 @@ export default function AdminDashboardScreen() {
           <View style={styles.row}>
             <HandRect padding={16} radius={radius.lg} fill={colors.blueSoft} stroke={colors.blueInk}>
               <View style={styles.ctaRow}>
-                <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.ctaTitle}>{t("Service menu")}</Text><Text style={styles.ctaBody}>{t("Add, edit or disable treatments.")}</Text></View>
+                <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.ctaTitle}>{t("Management")}</Text><Text style={styles.ctaBody}>{t("Manage services and inspiration tags.")}</Text></View>
                 <HandButton color={colors.blueInk} size="sm" onPress={() => router.push('/(admin)/services')}>{t("Manage")}</HandButton>
               </View>
             </HandRect>
@@ -375,6 +382,7 @@ const styles = StyleSheet.create({
 
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   statCell: { width: '47.5%' },
+  statCellPressed: { opacity: 0.72 },
   statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   statValue: {
     fontFamily: fonts.display, fontSize: 30, color: colors.ink,

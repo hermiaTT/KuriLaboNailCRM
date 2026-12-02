@@ -51,6 +51,10 @@ An admin can manage all product data, including:
 
 Admin accounts may create appointments at any time of day and are not restricted to normal user booking hours.
 
+Admin appointment lists show upcoming appointments first from nearest to farthest,
+then historical appointments from most recent to oldest. The order is recalculated
+after an appointment is rescheduled or changes status.
+
 ### 2.3 Interface language
 
 - Users and admins can choose English (`en`) or Simplified Chinese (`zh-CN`) in Personal Details on web and mobile.
@@ -132,6 +136,7 @@ Availability must be enforced by the backend and database under concurrent reque
 - Admin may confirm, reject, edit, cancel, complete, or mark an appointment as no-show.
 - Admin may record an appointment-specific estimated price for internal planning. It is independent of the service catalog price and is never shown to the client.
 - The final price is the amount actually paid and is recorded only after an appointment is completed.
+- When entering a completed appointment's final price or recording a past visit, the form initially copies the selected service's catalog price. Admin may change or clear it before saving; the saved final price is an appointment snapshot and does not change when the service catalog changes later.
 - Rescheduling must revalidate appointment and availability-block conflicts while excluding the appointment being edited.
 - The admin reschedule flow previews occupied periods and open windows while preserving the appointment's current actual duration. The backend remains authoritative when saving.
 - An explicit override may allow an admin to create an overlapping appointment.
@@ -216,6 +221,13 @@ When completing an appointment, an admin can:
 - upload one or more nail photos;
 - add the result to the customer's collection;
 - optionally publish selected media to Inspiration.
+
+Inspiration pricing is admin-only:
+
+- a nail set linked to a completed appointment displays that appointment's final price as read-only;
+- a nail set without an appointment may have an optional, independently editable price;
+- linking a nail set to an appointment clears its independent price; unlinking does not restore an old value;
+- nail-set and appointment prices are never included in client Inspiration responses.
 
 ## 11. Data safety and auditability
 

@@ -249,6 +249,6 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 10,
   },
   closeGlyph: { color: colors.ink, fontSize: 17, lineHeight: 20 },
-  downloadBtn: { position: 'absolute', top: 12, right: 12, width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,253,247,.94)', borderWidth: 1.3, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
+  downloadBtn: { position: 'absolute', bottom: 12, left: 12, width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,253,247,.94)', borderWidth: 1.3, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
   downloadGlyph: { fontSize: 18 },
 });

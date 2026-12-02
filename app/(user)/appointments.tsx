@@ -44,6 +44,19 @@ function fmtDate(iso: string) {
 
 const HISTORY_STATUSES = new Set<Appointment['status']>(['CANCELLED', 'REJECTED', 'COMPLETED', 'NO_SHOW']);
 
+function isPastAppointment(appointment: Appointment, now: number) {
+  return HISTORY_STATUSES.has(appointment.status) || new Date(appointment.endAt).getTime() < now;
+}
+
+function compareAppointmentsByRelevance(a: Appointment, b: Appointment, now: number) {
+  const aPast = isPastAppointment(a, now);
+  const bPast = isPastAppointment(b, now);
+  if (aPast !== bPast) return aPast ? 1 : -1;
+  return aPast
+    ? b.startAt.localeCompare(a.startAt)
+    : a.startAt.localeCompare(b.startAt);
+}
+
 function timeTag(visit: Appointment) {
   if (HISTORY_STATUSES.has(visit.status)) return 'past';
   const start = new Date(visit.startAt).getTime();
@@ -101,7 +114,7 @@ export default function AppointmentsScreen() {
       setVisits(
         appointments
           .map((item) => ({ ...item, images: imagesByAppointment.get(item.id) ?? [] }))
-          .sort((a, b) => b.startAt.localeCompare(a.startAt)),
+          .sort((a, b) => compareAppointmentsByRelevance(a, b, Date.now())),
       );
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Unable to load your appointments.");
@@ -130,6 +143,7 @@ export default function AppointmentsScreen() {
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
       orderedSelection: true,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Automatic,
       quality: 0.85,
       selectionLimit: remaining,
     });
@@ -147,7 +161,7 @@ export default function AppointmentsScreen() {
       setVisits((current) => current.map((item) => item.id === updated.id ? { ...item, ...updated } : item));
       setReferenceVisit(null);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Unable to upload reference photos.");
+      setError(cause instanceof Error ? cause.message : "Unable to upload reference photos.");
     } finally {
       setUploadingReferenceId(null);
     }
@@ -229,7 +243,7 @@ export default function AppointmentsScreen() {
                   </View>
                   <Icons.Photos color={colors.pinkInk} />
                 </View>
-                {set.description && <Text style={styles.hint}>{set.description}</Text>}
+                {set.tags.length > 0 && <Text style={styles.hint}>{set.tags.map((tag) => `#${tag.name}`).join(' · ')}</Text>}
                 <Text style={styles.setLink}>{t("View")}{set.images.length} {t("photo")}{getLocale() === 'en-US' && set.images.length !== 1 ? 's' : ''} →</Text>
               </HandRect>
             </Pressable>

@@ -17,7 +17,7 @@ export function ClientBookPage() {
   useLanguage();
   const [services, setServices] = useState<ServiceDefinition[]>([]);
   const [serviceId, setServiceId] = useState('');
-  const [date, setDate] = useState(addDays(todayInSalon(), 1));
+  const [date, setDate] = useState(todayInSalon());
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [slot, setSlot] = useState('');
   const [loadingSlots, setLoadingSlots] = useState(false);
@@ -34,18 +34,6 @@ export function ClientBookPage() {
       .then((result) => setBlockedDates(new Set(result.dates)))
       .catch(() => setError('Unable to load blocked dates.'));
   }, []);
-
-  useEffect(() => {
-    if (!blockedDates.has(date)) return;
-    let candidate = date;
-    for (let offset = 0; offset < 366; offset += 1) {
-      candidate = addDays(candidate, 1);
-      if (!blockedDates.has(candidate)) {
-        setDate(candidate);
-        break;
-      }
-    }
-  }, [blockedDates, date]);
 
   useEffect(() => {
     if (!serviceId || !date) return;

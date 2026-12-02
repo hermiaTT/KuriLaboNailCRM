@@ -229,13 +229,18 @@ Keeping the request separate preserves its history even after the appointment re
 
 - `id`
 - `title`
-- `description`
+- `standalone_price` (nullable, admin-only; used only when no appointment is linked)
 - `source_collection_item_id` (nullable)
 - `published`
 - `created_by`
 - `created_at`
 - `updated_at`
 - `deleted_at`
+
+When an inspiration item is linked to a completed appointment, its displayed
+price is derived from `appointment.final_price`; `standalone_price` is cleared
+and is not restored automatically if the item is later unlinked. Client-facing
+DTOs never expose either price.
 
 ### `inspiration_item_media`
 
@@ -246,7 +251,24 @@ Keeping the request separate preserves its history even after the appointment re
 ### `inspiration_item_tag`
 
 - `inspiration_item_id`
-- `tag`
+- `tag_id`
+
+The pair `(inspiration_item_id, tag_id)` is unique. An inspiration item can use
+up to eight tags. Tag IDs, rather than copied tag names, keep renames consistent
+across existing nail sets.
+
+### `inspiration_tag`
+
+- `id`
+- `name`
+- `normalized_name` (case-insensitive unique lookup value)
+- `active`
+- `created_at`
+- `updated_at`
+
+Tags that are already attached to inspiration items are archived instead of
+physically deleted. Archived tags remain visible on existing items but cannot
+be selected for new uploads.
 
 ### `inspiration_favorite`
 

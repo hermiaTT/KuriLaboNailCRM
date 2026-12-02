@@ -12,7 +12,7 @@ const navigation = [
   { to: '/clients', label: 'Clients', icon: 'users' as const },
   { to: '/schedule', label: 'Schedule', icon: 'clock' as const },
   { to: '/inspiration', label: 'Inspiration', icon: 'image' as const },
-  { to: '/services', label: 'Services', icon: 'services' as const },
+  { to: '/services', label: 'Management', icon: 'services' as const },
 ];
 
 export function AppShell() {

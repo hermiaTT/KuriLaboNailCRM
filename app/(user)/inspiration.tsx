@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../../shared/i18n';
-import React, { useCallback, useState } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   Image,
@@ -35,6 +35,7 @@ const CARD_HEIGHTS = [220, 180, 240, 200, 240, 180, 220, 240];
 export default function InspirationScreen() {
   useLanguage();
   const router = useRouter();
+  const { filter } = useLocalSearchParams<{ filter?: string }>();
   const [collections, setCollections] = useState<NailSet[]>([]);
   const [loading, setLoading] = useState(true);
   const [cat, setCat] = useState('all');
@@ -53,11 +54,24 @@ export default function InspirationScreen() {
     }, []),
   );
 
-  const CATEGORIES = [
-    { id: 'all', label: 'all', count: collections.length },
-  ];
+  useEffect(() => {
+    if (filter === 'saved') setCat('saved');
+  }, [filter]);
 
-  const filtered = collections;
+  const CATEGORIES = useMemo(() => {
+    const tags = new Map(collections.flatMap((item) => item.tags).map((tag) => [tag.id, tag.name]));
+    return [
+      { id: 'all', label: 'all', count: collections.length },
+      { id: 'saved', label: 'saved', count: collections.filter((item) => liked[item.id]).length },
+      ...Array.from(tags, ([id, label]) => ({ id, label, count: collections.filter((item) => item.tags.some((tag) => tag.id === id)).length })),
+    ];
+  }, [collections, liked]);
+
+  const filtered = cat === 'all'
+    ? collections
+    : cat === 'saved'
+      ? collections.filter((item) => liked[item.id])
+      : collections.filter((item) => item.tags.some((tag) => tag.id === cat));
   const leftCol = filtered.filter((_, i) => i % 2 === 0);
   const rightCol = filtered.filter((_, i) => i % 2 === 1);
 
@@ -96,7 +110,7 @@ export default function InspirationScreen() {
         <View style={styles.chipRow}>
           {CATEGORIES.map(c => (
             <HandChip key={c.id} active={cat === c.id} onPress={() => setCat(c.id)}>
-              {`${c.label}  ${c.count}`}
+              {`${c.id === 'all' || c.id === 'saved' ? t(c.label) : c.label}  ${c.count}`}
             </HandChip>
           ))}
         </View>
@@ -109,8 +123,8 @@ export default function InspirationScreen() {
         </View>
       ) : filtered.length === 0 ? (
         <View style={styles.center}>
-          <Text style={styles.emptyTitle}>{t("No inspiration yet 🌸")}</Text>
-          <Text style={styles.emptyMeta}>{t("Admin can upload photos from the Upload tab")}</Text>
+          <Text style={styles.emptyTitle}>{cat === 'saved' ? t("No saved inspiration yet.") : t("No inspiration yet 🌸")}</Text>
+          <Text style={styles.emptyMeta}>{cat === 'saved' ? t("Tap the heart on a design to save it here.") : t("Admin can upload photos from the Upload tab")}</Text>
         </View>
       ) : (
         <View style={styles.masonry}>
@@ -145,7 +159,8 @@ export default function InspirationScreen() {
                         <Pressable
                           style={styles.heartBtn}
                           hitSlop={8}
-                          onPress={() => {
+                          onPress={(event) => {
+                            event.stopPropagation();
                             const next = !liked[c.id];
                             setLiked(prev => ({ ...prev, [c.id]: next }));
                             api(`/api/v1/inspiration/${c.id}/favorite`, { method: next ? 'POST' : 'DELETE' })
@@ -164,7 +179,7 @@ export default function InspirationScreen() {
                         <Text style={styles.cardTitle} numberOfLines={1}>
                           {c.title ?? t("Design")}
                         </Text>
-                        {c.description ? <Text style={styles.cardTag} numberOfLines={1}>{c.description}</Text> : null}
+                        {c.tags.length > 0 ? <Text style={styles.cardTag} numberOfLines={1}>{c.tags.map((tag) => `#${tag.name}`).join(' · ')}</Text> : null}
                       </View>
                     </HandRect>
                   </Pressable>

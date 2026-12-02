@@ -37,7 +37,12 @@ export function formatDuration(minutes: number) {
   return minutes < 60 || minutes % 60 !== 0 ? t('{count} min', { count: minutes }) : t('{count} hr', { count: minutes / 60 });
 }
 export function formatClock(time: string) {
-  const [hour, minute] = time.split(':').map(Number);
+  const value = time.trim();
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(value);
+  if (!match) return value;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return value;
   return new Intl.DateTimeFormat(getLocale(), { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, hour, minute));
 }
 

@@ -44,11 +44,19 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.Objects;
+import java.util.Comparator;
+import java.util.Set;
 
 @Service
 public class AppointmentService {
 
     private static final int ADMIN_TIME_INCREMENT_MINUTES = 5;
+    private static final Set<AppointmentStatus> HISTORY_STATUSES = Set.of(
+            AppointmentStatus.COMPLETED,
+            AppointmentStatus.NO_SHOW,
+            AppointmentStatus.REJECTED,
+            AppointmentStatus.CANCELLED
+    );
 
     private final AppointmentRepository appointmentRepository;
     private final AppointmentStatusHistoryRepository historyRepository;
@@ -210,7 +218,7 @@ public class AppointmentService {
 
     @Transactional(readOnly = true)
     public List<AppointmentResponse> getAllAppointments() {
-        return appointmentRepository.findAllByOrderByStartAtDesc().stream()
+        return sortByRelevance(appointmentRepository.findAllByOrderByStartAtDesc()).stream()
                 .map(AppointmentResponse::from)
                 .toList();
     }
@@ -220,9 +228,27 @@ public class AppointmentService {
         List<Appointment> appointments = customerId == null
                 ? appointmentRepository.findAllByOrderByStartAtDesc()
                 : appointmentRepository.findByCustomer_IdOrderByStartAtDesc(customerId);
-        return appointments.stream()
+        return sortByRelevance(appointments).stream()
                 .map(AdminAppointmentResponse::from)
                 .toList();
+    }
+
+    private List<Appointment> sortByRelevance(List<Appointment> appointments) {
+        Instant now = clock.instant();
+        Comparator<Appointment> comparator = (left, right) -> {
+            boolean leftIsHistory = isHistory(left, now);
+            boolean rightIsHistory = isHistory(right, now);
+            if (leftIsHistory != rightIsHistory) return leftIsHistory ? 1 : -1;
+            int byStart = leftIsHistory
+                    ? right.getStartAt().compareTo(left.getStartAt())
+                    : left.getStartAt().compareTo(right.getStartAt());
+            return byStart != 0 ? byStart : left.getId().compareTo(right.getId());
+        };
+        return appointments.stream().sorted(comparator).toList();
+    }
+
+    private boolean isHistory(Appointment appointment, Instant now) {
+        return HISTORY_STATUSES.contains(appointment.getStatus()) || appointment.getEndAt().isBefore(now);
     }
 
     @Transactional

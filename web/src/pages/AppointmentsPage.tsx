@@ -12,6 +12,15 @@ import type { AdminAppointment, AdminUser, Appointment, NailSet, ServiceDefiniti
 type Filter = 'ALL' | Appointment['status'];
 type ViewMode = 'LIST' | 'CALENDAR';
 
+const HISTORY_STATUSES = new Set<Appointment['status']>(['COMPLETED', 'NO_SHOW', 'REJECTED', 'CANCELLED']);
+
+function compareAppointmentsByRelevance(a: Appointment, b: Appointment, now: number) {
+  const aIsHistory = HISTORY_STATUSES.has(a.status) || new Date(a.endAt).getTime() < now;
+  const bIsHistory = HISTORY_STATUSES.has(b.status) || new Date(b.endAt).getTime() < now;
+  if (aIsHistory !== bIsHistory) return aIsHistory ? 1 : -1;
+  return aIsHistory ? b.startAt.localeCompare(a.startAt) : a.startAt.localeCompare(b.startAt);
+}
+
 export function AppointmentsPage() {
   useLanguage();
   const [appointments, setAppointments] = useState<AdminAppointment[]>([]);
@@ -26,6 +35,7 @@ export function AppointmentsPage() {
   const [selected, setSelected] = useState<AdminAppointment | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [historyServiceId, setHistoryServiceId] = useState('');
+  const [historyFinalPrice, setHistoryFinalPrice] = useState('');
   const [savingHistory, setSavingHistory] = useState(false);
 
   function load() {
@@ -36,7 +46,7 @@ export function AppointmentsPage() {
       api<ServiceDefinition[]>('/api/v1/admin/services'),
     ])
       .then(([nextAppointments, nextClients, nextNailSets, nextServices]) => {
-        setAppointments(nextAppointments.sort((a, b) => b.startAt.localeCompare(a.startAt)));
+        setAppointments(nextAppointments);
         setClients(nextClients);
         setNailSets(nextNailSets);
         setServices(nextServices);
@@ -61,11 +71,11 @@ export function AppointmentsPage() {
           date: data.get('date'),
           startTime: data.get('startTime'),
           endTime: data.get('endTime'),
-          finalPrice: String(data.get('finalPrice') || '').trim() === '' ? null : Number(data.get('finalPrice')),
+          finalPrice: historyFinalPrice.trim() === '' ? null : Number(historyFinalPrice),
           serviceNotes: data.get('serviceNotes') || null,
         }),
       });
-      setAppointments((current) => [created, ...current].sort((a, b) => b.startAt.localeCompare(a.startAt)));
+      setAppointments((current) => [created, ...current]);
       setShowHistory(false);
       setFilter('COMPLETED');
       form.reset();
@@ -77,8 +87,13 @@ export function AppointmentsPage() {
   }
 
   useEffect(load, []);
+  useEffect(() => {
+    const selectedService = services.find((service) => service.id === historyServiceId);
+    setHistoryFinalPrice(selectedService == null ? '' : Number(selectedService.price).toFixed(2));
+  }, [historyServiceId, services]);
   const names = useMemo(() => new Map(clients.map((client) => [client.id, client.name])), [clients]);
-  const visible = filter === 'ALL' ? appointments : appointments.filter((appointment) => appointment.status === filter);
+  const visible = (filter === 'ALL' ? [...appointments] : appointments.filter((appointment) => appointment.status === filter))
+    .sort((a, b) => compareAppointmentsByRelevance(a, b, Date.now()));
   const monthDays = useMemo(() => calendarDays(calendarDate), [calendarDate]);
   const appointmentsByDate = useMemo(() => {
     const grouped = new Map<string, AdminAppointment[]>();
@@ -97,6 +112,12 @@ export function AppointmentsPage() {
     const key = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-01`;
     setCalendarDate(key);
     setSelectedDate(key);
+  }
+
+  function openHistoryForm() {
+    const selectedService = services.find((service) => service.id === historyServiceId);
+    setHistoryFinalPrice(selectedService == null ? '' : Number(selectedService.price).toFixed(2));
+    setShowHistory(true);
   }
 
   function openDetails(appointment: AdminAppointment) {
@@ -127,7 +148,7 @@ export function AppointmentsPage() {
 
   return (
     <div className="page">
-      <PageHeading eyebrow={t("BOOKING DESK")} title={t("Appointments")} action={<div className="heading-actions"><button className="secondary-button" onClick={() => setShowHistory(true)}>{t("Add past visit")}</button><button className="primary-button compact" onClick={() => setViewMode((current) => current === 'LIST' ? 'CALENDAR' : 'LIST')}>{viewMode === 'LIST' ? t("Switch to calendar view") : t("Switch to list view")}</button></div>} />
+      <PageHeading eyebrow={t("BOOKING DESK")} title={t("Appointments")} action={<div className="heading-actions"><button className="secondary-button" onClick={openHistoryForm}>{t("Add past visit")}</button><button className="primary-button compact" onClick={() => setViewMode((current) => current === 'LIST' ? 'CALENDAR' : 'LIST')}>{viewMode === 'LIST' ? t("Switch to calendar view") : t("Switch to list view")}</button></div>} />
       <div className="chip-row">
         {(['ALL', 'PENDING_CONFIRMATION', 'CONFIRMED', 'CANCELLATION_REQUESTED', 'COMPLETED'] as Filter[]).map((item) => (
           <button className={`chip ${filter === item ? 'active' : ''}`} onClick={() => setFilter(item)} key={item}>{statusLabel(item)}</button>
@@ -152,14 +173,13 @@ export function AppointmentsPage() {
           <button className="modal-close" onClick={() => setShowHistory(false)} aria-label={t("Close")}>×</button>
           <p className="eyebrow">{t("OFFLINE APPOINTMENT")}</p>
           <h2>{t("Record a past visit")}</h2>
-          <p className="modal-subtitle">{t("This creates a completed client history record and does not block the schedule.")}</p>
           <form onSubmit={recordHistory}>
             <label>{t("Client")}<select name="customerId" required defaultValue=""><option value="" disabled>{t("Select a client")}</option>{clients.filter((client) => client.role === 'USER').map((client) => <option key={client.id} value={client.id}>{client.name} · {client.phone || t("No phone")}</option>)}</select></label>
             <label>{t("Service")}<select value={historyServiceId} onChange={(event) => setHistoryServiceId(event.target.value)} required>{services.map((service) => <option key={service.id} value={service.id}>{service.name}{service.active ? '' : t(" · archived")}</option>)}<option value="CUSTOM">{t("Custom / legacy service")}</option></select></label>
             {historyServiceId === 'CUSTOM' && <label>{t("Service name")}<input name="customServiceName" maxLength={120} placeholder="Legacy gel set" required /></label>}
             <label>{t("Visit date")}<DatePicker name="date" defaultValue={addDays(todayInSalon(), -1)} maxDate={todayInSalon()} required /></label>
             <div className="form-pair"><label>{t("Start time")}<input name="startTime" type="time" step="300" defaultValue="10:00" required /></label><label>{t("End time")}<input name="endTime" type="time" step="300" defaultValue="12:00" required /></label></div>
-            <label>{t("Final price (CAD)")}<span className="optional">{t("optional")}</span><div className="money-input"><span>$</span><input name="finalPrice" type="number" min="0" max="99999999.99" step="0.01" inputMode="decimal" placeholder="0.00" /></div></label>
+            <label>{t("Final price (CAD)")}<span className="optional">{t("optional")}</span><div className="money-input"><span>$</span><input name="finalPrice" type="number" min="0" max="99999999.99" step="0.01" inputMode="decimal" value={historyFinalPrice} onChange={(event) => setHistoryFinalPrice(event.target.value)} placeholder="0.00" /></div></label>
             <label>{t("Internal service notes")}<span className="optional">{t("admin only")}</span><textarea name="serviceNotes" maxLength={5000} placeholder={t("Products, colors, technique or anything to remember…")} /></label>
             <div className="history-record-note">{t("Saved as Completed · visible in the client's Past appointments · photos can be linked afterward")}</div>
             <button className="primary-button" disabled={savingHistory}>{savingHistory ? t("Saving record…") : t("Save past visit")}</button>

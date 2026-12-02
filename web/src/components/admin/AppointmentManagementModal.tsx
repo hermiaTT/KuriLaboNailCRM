@@ -44,6 +44,8 @@ export function AppointmentManagementModal({ appointment, nailSet, onClose, onUp
   const [estimatedPrice, setEstimatedPrice] = useState(appointment.estimatedPrice == null ? '' : Number(appointment.estimatedPrice).toFixed(2));
   const [estimatedPriceTouched, setEstimatedPriceTouched] = useState(false);
   const [finalPrice, setFinalPrice] = useState(appointment.finalPrice == null ? '' : Number(appointment.finalPrice).toFixed(2));
+  const [finalPriceTouched, setFinalPriceTouched] = useState(false);
+  const [serviceDefaultPrice, setServiceDefaultPrice] = useState<number | null>(null);
   const [serviceNotes, setServiceNotes] = useState(appointment.serviceNotes ?? '');
   const [date, setDate] = useState(salonDateKey(appointment.startAt));
   const [startTime, setStartTime] = useState(timeInputValue(appointment.startAt));
@@ -65,18 +67,31 @@ export function AppointmentManagementModal({ appointment, nailSet, onClose, onUp
   }, [appointment.customerId]);
 
   useEffect(() => {
-    if (appointment.estimatedPrice != null || !appointment.serviceId || estimatedPriceTouched) return;
+    if (!current.serviceId) {
+      setServiceDefaultPrice(null);
+      return;
+    }
     let active = true;
     api<ServiceDefinition[]>('/api/v1/admin/services')
       .then((services) => {
-        const service = services.find((item) => item.id === appointment.serviceId);
-        if (active && service && !estimatedPriceTouched) {
-          setEstimatedPrice(Number(service.price).toFixed(2));
-        }
+        const service = services.find((item) => item.id === current.serviceId);
+        if (active) setServiceDefaultPrice(service == null ? null : Number(service.price));
       })
       .catch(() => undefined);
     return () => { active = false; };
-  }, [appointment.estimatedPrice, appointment.serviceId, estimatedPriceTouched]);
+  }, [current.serviceId]);
+
+  useEffect(() => {
+    if (current.estimatedPrice == null && !estimatedPriceTouched && serviceDefaultPrice != null) {
+      setEstimatedPrice(serviceDefaultPrice.toFixed(2));
+    }
+  }, [current.estimatedPrice, estimatedPriceTouched, serviceDefaultPrice]);
+
+  useEffect(() => {
+    if (current.status === 'COMPLETED' && current.finalPrice == null && !finalPriceTouched && serviceDefaultPrice != null) {
+      setFinalPrice(serviceDefaultPrice.toFixed(2));
+    }
+  }, [current.finalPrice, current.status, finalPriceTouched, serviceDefaultPrice]);
 
   useEffect(() => {
     if (!showReschedule || (current.status !== 'PENDING_CONFIRMATION' && current.status !== 'CONFIRMED')) return;
@@ -310,7 +325,7 @@ export function AppointmentManagementModal({ appointment, nailSet, onClose, onUp
         <div className="appointment-section-copy"><p className="eyebrow">{t('ADMIN ONLY')}</p></div>
         <form id="appointment-details-form" onSubmit={saveDetails}>
           {!isCompleted && <label>{t('Estimated price (CAD)')}<span className="optional">{t('admin reference only')}</span><div className="money-input"><span>$</span><input type="number" min="0" max="99999999.99" step="0.01" inputMode="decimal" value={estimatedPrice} onChange={(event) => { setEstimatedPriceTouched(true); setEstimatedPrice(event.target.value); }} placeholder="0.00" /></div></label>}
-          {isCompleted && <label>{t('Final price paid (CAD)')}<div className="money-input"><span>$</span><input type="number" min="0" max="99999999.99" step="0.01" inputMode="decimal" value={finalPrice} onChange={(event) => setFinalPrice(event.target.value)} placeholder="0.00" /></div></label>}
+          {isCompleted && <label>{t('Final price paid (CAD)')}<div className="money-input"><span>$</span><input type="number" min="0" max="99999999.99" step="0.01" inputMode="decimal" value={finalPrice} onChange={(event) => { setFinalPriceTouched(true); setFinalPrice(event.target.value); }} placeholder="0.00" /></div></label>}
           <label>{t('Internal service notes')}<span className="optional">{t('admin only')}</span><textarea value={serviceNotes} onChange={(event) => setServiceNotes(event.target.value)} maxLength={5000} placeholder={t('Products, colors, technique, adjustments…')} /></label>
         </form>
       </section>}

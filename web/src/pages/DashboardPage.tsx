@@ -29,6 +29,7 @@ export function DashboardPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [clients, setClients] = useState<AdminUser[]>([]);
   const [nailSets, setNailSets] = useState<NailSet[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,15 +37,17 @@ export function DashboardPage() {
       api<Appointment[]>('/api/v1/admin/appointments'),
       api<AdminUser[]>('/api/v1/admin/users'),
       api<NailSet[]>('/api/v1/inspiration'),
+      api<{ count: number }>('/api/v1/notifications/unread-count'),
     ])
-      .then(([appointmentsResult, clientsResult, nailSetsResult]) => {
+      .then(([appointmentsResult, clientsResult, nailSetsResult, notificationsResult]) => {
         if (appointmentsResult.status === 'fulfilled') setAppointments(appointmentsResult.value);
         if (clientsResult.status === 'fulfilled') {
           setClients(clientsResult.value.filter((client) => client.role === 'USER'));
         }
         if (nailSetsResult.status === 'fulfilled') setNailSets(nailSetsResult.value);
+        if (notificationsResult.status === 'fulfilled') setUnreadNotifications(notificationsResult.value.count);
 
-        const failedSections = [appointmentsResult, clientsResult, nailSetsResult]
+        const failedSections = [appointmentsResult, clientsResult, nailSetsResult, notificationsResult]
           .filter((result) => result.status === 'rejected').length;
         setError(failedSections > 0
           ? "Some dashboard sections could not load. Please refresh the page."
@@ -65,14 +68,13 @@ export function DashboardPage() {
       <PageHeading
         eyebrow={new Intl.DateTimeFormat(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}
         title={`${dayGreeting()}, ${user?.name?.split(' ')[0] ?? 'Kuri'} ✨`}
-        action={<Link className="primary-button compact" to="/appointments">{t("View appointments")}</Link>}
       />
       {error && <div className="form-notice">{t(error)}</div>}
       <section className="stat-grid">
-        <PaperCard className="stat-card pink"><span className="stat-doodle">✿</span><strong>{todayAppointments.length}</strong><h3>{t("today")}</h3><p>{pending} {t("waiting to confirm")}</p></PaperCard>
-        <PaperCard className="stat-card blue"><span className="stat-doodle">✦</span><strong>{confirmed}</strong><h3>{t("confirmed")}</h3><p>{t("upcoming visits")}</p></PaperCard>
-        <PaperCard className="stat-card green"><span className="stat-doodle">☆</span><strong>{clients.length}</strong><h3>{t("clients")}</h3><p>{t("in your studio")}</p></PaperCard>
-        <PaperCard className="stat-card yellow"><span className="stat-doodle">♡</span><strong>{nailSets.length}</strong><h3>{t("nail sets")}</h3><p>{nailSets.reduce((total, item) => total + item.images.length, 0)} {t("uploaded photos")}</p></PaperCard>
+        <Link className="paper-card stat-card stat-card-link pink" to="/notifications"><span className="stat-doodle">✿</span><strong>{unreadNotifications}</strong><h3>{t("Notifications")}</h3><p>{t("{count} pending", { count: pending })}</p></Link>
+        <Link className="paper-card stat-card stat-card-link blue" to="/appointments"><span className="stat-doodle">✦</span><strong>{confirmed}</strong><h3>{t("Appointments")}</h3><p>{t("upcoming visits")}</p></Link>
+        <Link className="paper-card stat-card stat-card-link green" to="/clients"><span className="stat-doodle">☆</span><strong>{clients.length}</strong><h3>{t("Clients")}</h3><p>{t("in your studio")}</p></Link>
+        <Link className="paper-card stat-card stat-card-link yellow" to="/inspiration"><span className="stat-doodle">♡</span><strong>{nailSets.length}</strong><h3>{t("Inspiration")}</h3><p>{nailSets.reduce((total, item) => total + item.images.length, 0)} {t("uploaded photos")}</p></Link>
       </section>
 
       <div className="dashboard-grid">

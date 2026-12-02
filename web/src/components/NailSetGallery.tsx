@@ -42,7 +42,7 @@ export function NailSetGallery({ items, onFavorite, onManage, emptyMessage = t("
             {item.images[0] && <a className="paw-download" href={`${item.images[0].url}?download=true`} download aria-label={t("Download {title}", { title: item.title })}>🐾</a>}
             <div className="nail-set-copy">
               <div><h3>{item.title}</h3><span className="nail-set-actions">{onManage && <button className="manage-set-button" onClick={() => onManage(item)}>{t("Manage")}</button>}{onFavorite && <button className={`favorite-button ${item.favorited ? 'saved' : ''}`} onClick={() => onFavorite(item)} aria-label={item.favorited ? t("Remove from saved inspiration") : t("Save inspiration")}>{item.favorited ? '♥' : '♡'}</button>}</span></div>
-              {item.description && <p>{item.description}</p>}
+              {item.tags.length > 0 && <div className="nail-set-tags">{item.tags.map((tag) => <span className="nail-set-tag" key={tag.id}>#{tag.name}</span>)}</div>}
             </div>
           </article>
         ))}
@@ -83,7 +83,7 @@ export function NailSetViewer({
           {item.images.length > 1 && <button className="viewer-arrow next" onClick={() => move(1)} aria-label={t("Next photo")}>›</button>}
         </div>
         <div className="nail-viewer-info">
-          <div><p className="eyebrow">{t("NAIL SET ·")}{activeImage + 1}/{item.images.length}</p><h2>{item.title}</h2>{item.description && <p>{item.description}</p>}</div>
+          <div><p className="eyebrow">{t("NAIL SET ·")}{activeImage + 1}/{item.images.length}</p><h2>{item.title}</h2>{item.tags.length > 0 && <div className="nail-set-tags">{item.tags.map((tag) => <span className="nail-set-tag" key={tag.id}>#{tag.name}</span>)}</div>}</div>
           {onFavorite && <button className={`favorite-button large ${item.favorited ? 'saved' : ''}`} onClick={() => onFavorite(item)}>{item.favorited ? t("♥ Saved") : t("♡ Save")}</button>}
         </div>
         {item.images.length > 1 && <div className="viewer-thumbnails">{item.images.map((thumbnail, index) => <button className={index === activeImage ? 'active' : ''} key={thumbnail.id} onClick={() => setActiveImage(index)}><img src={thumbnail.url} alt="" /></button>)}</div>}

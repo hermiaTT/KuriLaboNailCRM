@@ -9,14 +9,21 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -35,7 +42,19 @@ public class NailSet {
     private Appointment appointment;
 
     private String title;
-    private String description;
+
+    @Column(name = "standalone_price", precision = 10, scale = 2)
+    private BigDecimal standalonePrice;
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "nail_set_tag",
+            joinColumns = @JoinColumn(name = "nail_set_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    @OrderBy("name asc")
+    @BatchSize(size = 50)
+    private Set<InspirationTag> tags = new LinkedHashSet<>();
 
     @Column(nullable = false)
     private boolean published;
@@ -62,7 +81,8 @@ public class NailSet {
             Client client,
             Appointment appointment,
             String title,
-            String description,
+            BigDecimal standalonePrice,
+            Collection<InspirationTag> tags,
             AppUser createdBy,
             Instant now
     ) {
@@ -70,7 +90,8 @@ public class NailSet {
         this.client = client;
         this.appointment = appointment;
         this.title = title;
-        this.description = description;
+        this.standalonePrice = appointment == null ? standalonePrice : null;
+        this.tags.addAll(tags);
         this.published = true;
         this.createdBy = createdBy;
         this.createdAt = now;
@@ -85,13 +106,16 @@ public class NailSet {
             Client client,
             Appointment appointment,
             String title,
-            String description,
+            BigDecimal standalonePrice,
+            Collection<InspirationTag> tags,
             Instant now
     ) {
         this.client = client;
         this.appointment = appointment;
         this.title = title;
-        this.description = description;
+        this.standalonePrice = appointment == null ? standalonePrice : null;
+        this.tags.clear();
+        this.tags.addAll(tags);
         this.updatedAt = now;
     }
 
@@ -99,7 +123,8 @@ public class NailSet {
     public Client getClient() { return client; }
     public Appointment getAppointment() { return appointment; }
     public String getTitle() { return title; }
-    public String getDescription() { return description; }
+    public BigDecimal getStandalonePrice() { return standalonePrice; }
+    public Set<InspirationTag> getTags() { return tags; }
     public Instant getCreatedAt() { return createdAt; }
     public List<NailSetMedia> getMedia() { return media; }
 }

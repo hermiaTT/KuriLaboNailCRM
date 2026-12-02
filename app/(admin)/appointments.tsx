@@ -11,6 +11,15 @@ import type { AdminAppointment, AdminUser, Appointment, ServiceDefinition } from
 type Filter = 'ALL' | Appointment['status'];
 type ViewMode = 'LIST' | 'CALENDAR';
 
+const HISTORY_STATUSES = new Set<Appointment['status']>(['COMPLETED', 'NO_SHOW', 'REJECTED', 'CANCELLED']);
+
+function compareAppointmentsByRelevance(a: Appointment, b: Appointment, now: number) {
+  const aIsHistory = HISTORY_STATUSES.has(a.status) || new Date(a.endAt).getTime() < now;
+  const bIsHistory = HISTORY_STATUSES.has(b.status) || new Date(b.endAt).getTime() < now;
+  if (aIsHistory !== bIsHistory) return aIsHistory ? 1 : -1;
+  return aIsHistory ? b.startAt.localeCompare(a.startAt) : a.startAt.localeCompare(b.startAt);
+}
+
 function localDateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -80,7 +89,7 @@ export default function AdminAppointmentsScreen() {
       api<ServiceDefinition[]>('/api/v1/admin/services'),
     ])
       .then(([items, users, serviceItems]) => {
-        setAppointments(items.sort((a, b) => b.startAt.localeCompare(a.startAt)));
+        setAppointments(items);
         setClients(users);
         setServices(serviceItems);
       })
@@ -90,7 +99,8 @@ export default function AdminAppointmentsScreen() {
 
   useFocusEffect(load);
   const names = useMemo(() => new Map(clients.map((client) => [client.id, client.name])), [clients]);
-  const visible = filter === 'ALL' ? appointments : appointments.filter((item) => item.status === filter);
+  const visible = (filter === 'ALL' ? [...appointments] : appointments.filter((item) => item.status === filter))
+    .sort((a, b) => compareAppointmentsByRelevance(a, b, Date.now()));
   const calendarItems = useMemo(() => {
     const grouped = new Map<string, AdminAppointment[]>();
     visible.forEach((item) => {

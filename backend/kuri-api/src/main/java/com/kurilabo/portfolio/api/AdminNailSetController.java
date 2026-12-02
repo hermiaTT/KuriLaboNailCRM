@@ -16,6 +16,7 @@ import jakarta.validation.Valid;
 
 import java.util.List;
 import java.util.UUID;
+import java.math.BigDecimal;
 
 @RestController
 @RequestMapping("/api/v1/admin/nail-sets")
@@ -28,17 +29,18 @@ public class AdminNailSetController {
     }
 
     @GetMapping
-    List<NailSetResponse> listForClient(@RequestParam UUID clientId) {
-        return nailSetService.getForClient(clientId);
+    List<AdminNailSetResponse> listForAdmin(@RequestParam(required = false) UUID clientId) {
+        return nailSetService.getForAdmin(clientId);
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    NailSetResponse create(
+    AdminNailSetResponse create(
             JwtAuthenticationToken authentication,
             @RequestParam(required = false) UUID clientId,
             @RequestParam(required = false) UUID appointmentId,
             @RequestParam(required = false) String title,
-            @RequestParam(required = false) String description,
+            @RequestParam(required = false) BigDecimal standalonePrice,
+            @RequestParam(required = false) List<UUID> tagIds,
             @RequestParam("files") List<MultipartFile> files
     ) {
         return nailSetService.create(
@@ -46,13 +48,14 @@ public class AdminNailSetController {
                 clientId,
                 appointmentId,
                 title,
-                description,
+                standalonePrice,
+                tagIds,
                 files
         );
     }
 
     @PutMapping("/{nailSetId}")
-    NailSetResponse update(
+    AdminNailSetResponse update(
             JwtAuthenticationToken authentication,
             @PathVariable UUID nailSetId,
             @Valid @RequestBody UpdateNailSetRequest request

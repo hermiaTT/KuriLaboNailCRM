@@ -11,9 +11,12 @@ import com.kurilabo.user.infrastructure.ClientRepository;
 import com.kurilabo.outbox.domain.OutboxEvent;
 import com.kurilabo.outbox.infrastructure.OutboxEventRepository;
 import com.kurilabo.portfolio.api.NailSetResponse;
+import com.kurilabo.portfolio.api.AdminNailSetResponse;
 import com.kurilabo.portfolio.api.UpdateNailSetRequest;
 import com.kurilabo.portfolio.domain.MediaAsset;
 import com.kurilabo.portfolio.domain.NailSet;
+import com.kurilabo.portfolio.domain.InspirationTag;
+import com.kurilabo.portfolio.infrastructure.InspirationTagRepository;
 import com.kurilabo.portfolio.infrastructure.MediaAssetRepository;
 import com.kurilabo.portfolio.infrastructure.NailSetRepository;
 import com.kurilabo.shared.error.ApiException;
@@ -25,6 +28,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,8 +41,10 @@ import java.util.stream.Collectors;
 public class NailSetService {
 
     private static final int MAX_IMAGES = 12;
+    private static final int MAX_TAGS = 8;
 
     private final NailSetRepository nailSetRepository;
+    private final InspirationTagRepository inspirationTagRepository;
     private final MediaAssetRepository mediaAssetRepository;
     private final AppointmentRepository appointmentRepository;
     private final AppUserRepository userRepository;
@@ -50,6 +56,7 @@ public class NailSetService {
 
     public NailSetService(
             NailSetRepository nailSetRepository,
+            InspirationTagRepository inspirationTagRepository,
             MediaAssetRepository mediaAssetRepository,
             AppointmentRepository appointmentRepository,
             AppUserRepository userRepository,
@@ -60,6 +67,7 @@ public class NailSetService {
             Clock clock
     ) {
         this.nailSetRepository = nailSetRepository;
+        this.inspirationTagRepository = inspirationTagRepository;
         this.mediaAssetRepository = mediaAssetRepository;
         this.appointmentRepository = appointmentRepository;
         this.userRepository = userRepository;
@@ -71,12 +79,13 @@ public class NailSetService {
     }
 
     @Transactional
-    public NailSetResponse create(
+    public AdminNailSetResponse create(
             UUID adminId,
             UUID clientId,
             UUID appointmentId,
             String title,
-            String description,
+            BigDecimal standalonePrice,
+            List<UUID> tagIds,
             List<MultipartFile> files
     ) {
         if (files == null || files.isEmpty()) {
@@ -84,6 +93,9 @@ public class NailSetService {
         }
         if (files.size() > MAX_IMAGES) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "A nail set can contain up to 12 images.");
+        }
+        if (appointmentId == null) {
+            validateStandalonePrice(standalonePrice);
         }
 
         AppUser admin = getUser(adminId);
@@ -104,6 +116,7 @@ public class NailSetService {
 
         Instant now = clock.instant();
         String normalizedTitle = blankToNull(title);
+        List<InspirationTag> tags = resolveTags(tagIds);
         if (normalizedTitle == null) {
             normalizedTitle = appointment == null ? "Kuri Labo set" : appointment.getServiceNameSnapshot();
         }
@@ -112,7 +125,8 @@ public class NailSetService {
                 client,
                 appointment,
                 normalizedTitle,
-                blankToNull(description),
+                appointment == null ? standalonePrice : null,
+                tags,
                 admin,
                 now
         );
@@ -142,7 +156,7 @@ public class NailSetService {
                     eventPayload(nailSet),
                     now
             ));
-            return NailSetResponse.from(nailSet, false);
+            return AdminNailSetResponse.from(nailSet);
         } catch (RuntimeException exception) {
             storedKeys.forEach(storage::delete);
             throw exception;
@@ -170,15 +184,21 @@ public class NailSetService {
     }
 
     @Transactional(readOnly = true)
-    public List<NailSetResponse> getForClient(UUID clientId) {
-        getClient(clientId);
-        return nailSetRepository.findByClient_IdOrderByCreatedAtDesc(clientId).stream()
-                .map(item -> NailSetResponse.from(item, false))
+    public List<AdminNailSetResponse> getForAdmin(UUID clientId) {
+        List<NailSet> nailSets;
+        if (clientId == null) {
+            nailSets = nailSetRepository.findByPublishedTrueOrderByCreatedAtDesc();
+        } else {
+            getClient(clientId);
+            nailSets = nailSetRepository.findByClient_IdOrderByCreatedAtDesc(clientId);
+        }
+        return nailSets.stream()
+                .map(AdminNailSetResponse::from)
                 .toList();
     }
 
     @Transactional
-    public NailSetResponse update(UUID adminId, UUID nailSetId, UpdateNailSetRequest request) {
+    public AdminNailSetResponse update(UUID adminId, UUID nailSetId, UpdateNailSetRequest request) {
         getUser(adminId);
         NailSet nailSet = getNailSet(nailSetId);
         Appointment appointment = null;
@@ -204,7 +224,8 @@ public class NailSetService {
                 client,
                 appointment,
                 request.title().trim(),
-                blankToNull(request.description()),
+                request.standalonePrice(),
+                resolveTags(request.tagIds()),
                 now
         );
         outboxEventRepository.save(new OutboxEvent(
@@ -214,7 +235,7 @@ public class NailSetService {
                 eventPayload(nailSet),
                 now
         ));
-        return NailSetResponse.from(nailSet, false);
+        return AdminNailSetResponse.from(nailSet);
     }
 
     @Transactional
@@ -284,6 +305,8 @@ public class NailSetService {
         payload.put("nailSetId", nailSet.getId().toString());
         payload.put("clientId", nailSet.getClient() == null ? null : nailSet.getClient().getId().toString());
         payload.put("appointmentId", nailSet.getAppointment() == null ? null : nailSet.getAppointment().getId().toString());
+        payload.put("standalonePrice", nailSet.getStandalonePrice());
+        payload.put("tagIds", nailSet.getTags().stream().map(tag -> tag.getId().toString()).toList());
         payload.put("imageCount", nailSet.getMedia().size());
         payload.put("published", true);
         return payload;
@@ -291,5 +314,26 @@ public class NailSetService {
 
     private String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private void validateStandalonePrice(BigDecimal price) {
+        if (price == null) return;
+        int integerDigits = price.precision() - price.scale();
+        if (price.signum() < 0 || price.scale() > 2 || integerDigits > 8) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Price must be between 0.00 and 99999999.99.");
+        }
+    }
+
+    private List<InspirationTag> resolveTags(List<UUID> tagIds) {
+        if (tagIds == null || tagIds.isEmpty()) return List.of();
+        List<UUID> uniqueIds = tagIds.stream().distinct().toList();
+        if (uniqueIds.size() > MAX_TAGS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "A nail set can have up to 8 tags.");
+        }
+        List<InspirationTag> tags = inspirationTagRepository.findAllById(uniqueIds);
+        if (tags.size() != uniqueIds.size()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "One or more selected tags no longer exist.");
+        }
+        return tags;
     }
 }
