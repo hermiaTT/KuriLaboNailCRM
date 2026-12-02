@@ -130,6 +130,7 @@ export default function AppointmentsScreen() {
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
       orderedSelection: true,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Automatic,
       quality: 0.85,
       selectionLimit: remaining,
     });
@@ -147,7 +148,7 @@ export default function AppointmentsScreen() {
       setVisits((current) => current.map((item) => item.id === updated.id ? { ...item, ...updated } : item));
       setReferenceVisit(null);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Unable to upload reference photos.");
+      setError(cause instanceof Error ? cause.message : "Unable to upload reference photos.");
     } finally {
       setUploadingReferenceId(null);
     }

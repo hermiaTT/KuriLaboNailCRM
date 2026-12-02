@@ -57,6 +57,14 @@ test('notification translation preserves service names and duration formatting f
   assert.equal(i18n.formatDuration(120), '2\u5c0f\u65f6');
 });
 
+test('clock formatting accepts API LocalTime values and safely handles empty or invalid values', () => {
+  i18n.setLanguage('en');
+  assert.match(i18n.formatClock('09:30:00'), /9:30/);
+  assert.equal(i18n.formatClock(''), '');
+  assert.equal(i18n.formatClock('not-a-time'), 'not-a-time');
+  assert.equal(i18n.formatClock('25:00'), '25:00');
+});
+
 test('all translations preserve their interpolation fields', () => {
   const fields = (value) => [...value.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
   for (const [english, chinese] of Object.entries(dictionary)) {

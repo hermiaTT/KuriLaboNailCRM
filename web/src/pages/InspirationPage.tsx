@@ -163,7 +163,7 @@ export function InspirationPage() {
       <PageHeading eyebrow={t("{count} NAIL SETS", { count: items.length })} title={t("Inspiration studio")} />
       {error && <div className="form-notice">{t(error)}</div>}
       <PaperCard className="upload-studio-card">
-        <div className="upload-studio-intro"><p className="eyebrow">{t("NEW NAIL SET")}</p><h2>{t("Upload a little gallery")}</h2><p>{t("Add up to 12 photos. Linking a client or appointment is optional—unlinked archive photos still appear in Inspiration.")}</p></div>
+        <div className="upload-studio-intro"><p className="eyebrow">{t("NEW NAIL SET")}</p><h2>{t("Upload a little gallery")}</h2></div>
         <form onSubmit={upload}>
           <label
             className={`upload-dropzone${draggingFiles ? ' is-dragging' : ''}`}

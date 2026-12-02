@@ -164,6 +164,7 @@ export default function BookScreen() {
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
       orderedSelection: true,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Automatic,
       quality: 0.85,
       selectionLimit: 6,
     });
@@ -353,7 +354,7 @@ export default function BookScreen() {
         <Text style={styles.finePrint}>{t("Pending requests hold the selected time until Kuri confirms.")}</Text>
       </View>
 
-      <Modal transparent visible={Boolean(created)} animationType="fade" onRequestClose={() => setCreated(null)}>
+      {created && <Modal transparent visible animationType="fade" onRequestClose={() => setCreated(null)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setCreated(null)}>
           <Pressable style={styles.modalCard} onPress={() => undefined}>
             <HandRect padding={24} radius={radius.xl}>
@@ -369,7 +370,7 @@ export default function BookScreen() {
             </HandRect>
           </Pressable>
         </Pressable>
-      </Modal>
+      </Modal>}
     </Screen>
   );
 }

@@ -48,7 +48,7 @@ export default function AdminUploadScreen() {
       return;
     }
     const selectionLimit = referenceMode ? remainingReferenceSlots : 12;
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, orderedSelection: true, quality: 0.85, selectionLimit });
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, orderedSelection: true, quality: 0.85, selectionLimit, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Automatic });
     if (!result.canceled) setAssets(result.assets.slice(0, selectionLimit));
   }
 
