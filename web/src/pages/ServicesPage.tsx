@@ -25,6 +25,16 @@ export function ServicesPage() {
   }
   useEffect(load, []);
 
+  function toggleServiceForm() {
+    if (showForm) {
+      setShowForm(false);
+      setEditing(null);
+      return;
+    }
+    setEditing(null);
+    setShowForm(true);
+  }
+
   async function saveService(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -58,7 +68,7 @@ export function ServicesPage() {
     <PageHeading eyebrow={t("STUDIO SETTINGS")} title={t("Management")} />
     {error && <div className="form-notice">{t(error)}</div>}
     <section className="management-section">
-      <div className="management-heading"><div><p className="eyebrow">{t("SERVICE MENU")}</p><h2>{t("Treatments")}</h2></div><button className="primary-button compact" onClick={() => { setEditing(null); setShowForm((value) => !value); }}>{t("+ Add service")}</button></div>
+      <div className="management-heading"><div><p className="eyebrow">{t("SERVICE MENU")}</p><h2>{t("Treatments")}</h2></div><button className={showForm ? "secondary-button compact" : "primary-button compact"} aria-expanded={showForm} onClick={toggleServiceForm}>{showForm ? t("Close") : t("+ Add service")}</button></div>
       {showForm && <PaperCard className="service-form"><form key={editing?.id ?? 'new'} onSubmit={saveService}><label>{t("Name")}<input name="name" defaultValue={editing?.name} placeholder={t("Gel manicure")} maxLength={120} required /></label><label>{t("Duration")}<select name="duration" defaultValue={editing?.durationMinutes ?? 60}>{durationOptions.map((minutes) => <option value={minutes} key={minutes}>{durationLabel(minutes)}</option>)}</select></label><label>{t("Price (CAD)")}<input name="price" type="number" min="0" step="0.01" defaultValue={editing?.price ?? 0} required /></label><label className="wide">{t("Description")}<input name="description" defaultValue={editing?.description ?? ''} placeholder={t("A short description for clients")} /></label><label className="check-label"><input name="active" type="checkbox" defaultChecked={editing?.active ?? true} /><span><strong>{t("Available to clients")}</strong><small>{t("Inactive services remain in appointment history.")}</small></span></label><button className="primary-button">{editing ? t("Save changes") : t("Save service")}</button></form></PaperCard>}
       <div className="service-grid">{services.length === 0 ? <PaperCard><EmptyState>{t("No services yet.")}</EmptyState></PaperCard> : services.map((service, index) => <PaperCard className={`service-card tilt-${index % 2}`} key={service.id}><div className="service-top"><span className="service-number">0{index + 1}</span><StatusBadge status={service.active ? 'active' : 'disabled'} /></div><h2>{service.name}</h2><p>{service.description || t("A Kuri Labo studio service.")}</p><div className="service-meta"><strong>{durationLabel(service.durationMinutes)}</strong><span>${Number(service.price).toFixed(2)}</span></div><button className="manage-set-button" onClick={() => { setEditing(service); setShowForm(true); }}>{t("Edit service")}</button></PaperCard>)}</div>
     </section>

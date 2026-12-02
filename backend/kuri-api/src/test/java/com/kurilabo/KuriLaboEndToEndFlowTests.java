@@ -30,6 +30,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -331,6 +332,23 @@ class KuriLaboEndToEndFlowTests {
                 .andExpect(jsonPath("$.finalPrice").value(145.50))
                 .andExpect(jsonPath("$.serviceNotes").value("E2E updated products and technique"));
 
+        JsonNode sortedAppointments = json(mvc.perform(get("/api/v1/admin/appointments")
+                        .param("customerId", clientId)
+                        .header("Authorization", bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        int firstFutureIndex = -1;
+        int laterFutureIndex = -1;
+        int pastIndex = -1;
+        for (int index = 0; index < sortedAppointments.size(); index++) {
+            String id = sortedAppointments.get(index).path("id").asText();
+            if (id.equals(appointmentId)) firstFutureIndex = index;
+            if (id.equals(guestAppointmentId)) laterFutureIndex = index;
+            if (id.equals(pastVisitId)) pastIndex = index;
+        }
+        assertTrue(firstFutureIndex >= 0 && laterFutureIndex > firstFutureIndex && pastIndex > laterFutureIndex,
+                "Admin appointment list should show upcoming visits nearest-first, followed by history.");
+
         JsonNode chromeTag = json(postJson("/api/v1/admin/inspiration-tags", adminToken, Map.of(
                 "name", "Chrome"
         )).andExpect(status().isOk()).andExpect(jsonPath("$.usageCount").value(0))
@@ -351,6 +369,9 @@ class KuriLaboEndToEndFlowTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.clientId").value(clientId))
                 .andExpect(jsonPath("$.appointmentId").value(pastVisitId))
+                .andExpect(jsonPath("$.displayedPrice").value(145.50))
+                .andExpect(jsonPath("$.priceSource").value("APPOINTMENT"))
+                .andExpect(jsonPath("$.priceEditable").value(false))
                 .andExpect(jsonPath("$.tags[*].name", hasItems("Archive", "Chrome")))
                 .andExpect(jsonPath("$.images.length()").value(1))
                 .andReturn().getResponse().getContentAsString());
@@ -372,18 +393,26 @@ class KuriLaboEndToEndFlowTests {
         putJson("/api/v1/admin/nail-sets/" + uploadedSetId, adminToken, Map.of(
                 "title", "E2E nail set relinked",
                 "tagIds", List.of(archiveTagId),
-                "clientId", clientId
+                "clientId", clientId,
+                "standalonePrice", 88.25
         )).andExpect(status().isOk())
                 .andExpect(jsonPath("$.clientId").value(clientId))
                 .andExpect(jsonPath("$.tags.length()").value(1))
                 .andExpect(jsonPath("$.tags[0].name").value("Archive"))
-                .andExpect(jsonPath("$.appointmentId").isEmpty());
+                .andExpect(jsonPath("$.appointmentId").isEmpty())
+                .andExpect(jsonPath("$.displayedPrice").value(88.25))
+                .andExpect(jsonPath("$.priceSource").value("NAIL_SET"))
+                .andExpect(jsonPath("$.priceEditable").value(true));
         putJson("/api/v1/admin/nail-sets/" + uploadedSetId, adminToken, Map.of(
                 "title", "E2E nail set",
                 "tagIds", List.of(chromeTagId, archiveTagId),
-                "appointmentId", pastVisitId
+                "appointmentId", pastVisitId,
+                "standalonePrice", 999.00
         )).andExpect(status().isOk())
-                .andExpect(jsonPath("$.appointmentId").value(pastVisitId));
+                .andExpect(jsonPath("$.appointmentId").value(pastVisitId))
+                .andExpect(jsonPath("$.displayedPrice").value(145.50))
+                .andExpect(jsonPath("$.priceSource").value("APPOINTMENT"))
+                .andExpect(jsonPath("$.priceEditable").value(false));
 
         putJson("/api/v1/admin/inspiration-tags/" + archiveTagId, adminToken, Map.of(
                 "name", "Archive",
@@ -400,10 +429,14 @@ class KuriLaboEndToEndFlowTests {
         mvc.perform(get("/api/v1/nail-sets/mine").header("Authorization", bearer(clientToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.appointmentId == '" + pastVisitId + "')].title", hasItem("E2E nail set")))
-                .andExpect(jsonPath("$[?(@.appointmentId == '" + pastVisitId + "')].images.length()", hasItem(1)));
+                .andExpect(jsonPath("$[?(@.appointmentId == '" + pastVisitId + "')].images.length()", hasItem(1)))
+                .andExpect(jsonPath("$[0].displayedPrice").doesNotExist())
+                .andExpect(jsonPath("$[0].priceSource").doesNotExist());
         mvc.perform(get("/api/v1/inspiration").header("Authorization", bearer(clientToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.title == 'E2E nail set')].images.length()", hasItem(1)));
+                .andExpect(jsonPath("$[?(@.title == 'E2E nail set')].images.length()", hasItem(1)))
+                .andExpect(jsonPath("$[0].displayedPrice").doesNotExist())
+                .andExpect(jsonPath("$[0].priceEditable").doesNotExist());
 
         MockMultipartFile publicImage = new MockMultipartFile(
                 "files", "public-inspiration.png", "image/png", new byte[] {9, 8, 7, 6}
@@ -411,12 +444,21 @@ class KuriLaboEndToEndFlowTests {
         JsonNode publicSet = json(mvc.perform(multipart("/api/v1/admin/nail-sets")
                         .file(publicImage)
                         .param("title", "E2E public inspiration")
+                        .param("standalonePrice", "72.50")
                         .header("Authorization", bearer(adminToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.clientId").isEmpty())
                 .andExpect(jsonPath("$.appointmentId").isEmpty())
+                .andExpect(jsonPath("$.displayedPrice").value(72.50))
+                .andExpect(jsonPath("$.priceSource").value("NAIL_SET"))
+                .andExpect(jsonPath("$.priceEditable").value(true))
                 .andReturn().getResponse().getContentAsString());
         String publicMediaUrl = publicSet.path("images").get(0).path("url").asText();
+        String publicSetId = publicSet.get("id").asText();
+
+        mvc.perform(get("/api/v1/admin/nail-sets").header("Authorization", bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + publicSetId + "')].displayedPrice", hasItem(72.50)));
 
         mvc.perform(get("/api/v1/inspiration").header("Authorization", bearer(adminToken)))
                 .andExpect(status().isOk())
@@ -424,6 +466,19 @@ class KuriLaboEndToEndFlowTests {
         mvc.perform(get("/api/v1/inspiration").header("Authorization", bearer(clientToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.title == 'E2E public inspiration')].images.length()", hasItem(1)));
+        mvc.perform(post("/api/v1/inspiration/" + publicSetId + "/favorite")
+                        .header("Authorization", bearer(clientToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.favorited").value(true));
+        entityManager.flush();
+        entityManager.clear();
+        mvc.perform(get("/api/v1/inspiration").header("Authorization", bearer(clientToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + publicSetId + "')].favorited", hasItem(true)));
+        mvc.perform(delete("/api/v1/inspiration/" + publicSetId + "/favorite")
+                        .header("Authorization", bearer(clientToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.favorited").value(false));
         mvc.perform(get(publicMediaUrl))
                 .andExpect(status().isOk())
                 .andExpect(result -> org.junit.jupiter.api.Assertions.assertArrayEquals(

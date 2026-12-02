@@ -188,7 +188,7 @@ export default function ProfileScreen() {
         <View style={styles.statsRow}>
           {[
             { v: visitCount, l: 'visits',  d: 'heart',   c: colors.pink,   nav: () => router.push('/(user)/appointments') },
-            { v: savedCount, l: 'saved',   d: 'star',    c: colors.blue,   nav: () => router.push('/(user)/collection') },
+            { v: savedCount, l: 'saved',   d: 'star',    c: colors.blue,   nav: () => router.push({ pathname: '/(user)/inspiration', params: { filter: 'saved' } }) },
             { v: designCount, l: t("designs"), d: 'sparkle', c: colors.yellow, nav: () => router.push('/(user)/inspiration') },
           ].map((s, i) => (
             <Pressable

@@ -62,6 +62,12 @@ export type NailSet = {
   images: NailSetImage[];
 };
 
+export type AdminNailSet = NailSet & {
+  displayedPrice: number | null;
+  priceSource: 'APPOINTMENT' | 'NAIL_SET' | 'NONE';
+  priceEditable: boolean;
+};
+
 export type ServiceDefinition = {
   id: string;
   code: string;

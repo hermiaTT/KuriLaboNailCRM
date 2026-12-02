@@ -18,6 +18,7 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -41,6 +42,9 @@ public class NailSet {
     private Appointment appointment;
 
     private String title;
+
+    @Column(name = "standalone_price", precision = 10, scale = 2)
+    private BigDecimal standalonePrice;
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
@@ -77,6 +81,7 @@ public class NailSet {
             Client client,
             Appointment appointment,
             String title,
+            BigDecimal standalonePrice,
             Collection<InspirationTag> tags,
             AppUser createdBy,
             Instant now
@@ -85,6 +90,7 @@ public class NailSet {
         this.client = client;
         this.appointment = appointment;
         this.title = title;
+        this.standalonePrice = appointment == null ? standalonePrice : null;
         this.tags.addAll(tags);
         this.published = true;
         this.createdBy = createdBy;
@@ -100,12 +106,14 @@ public class NailSet {
             Client client,
             Appointment appointment,
             String title,
+            BigDecimal standalonePrice,
             Collection<InspirationTag> tags,
             Instant now
     ) {
         this.client = client;
         this.appointment = appointment;
         this.title = title;
+        this.standalonePrice = appointment == null ? standalonePrice : null;
         this.tags.clear();
         this.tags.addAll(tags);
         this.updatedAt = now;
@@ -115,6 +123,7 @@ public class NailSet {
     public Client getClient() { return client; }
     public Appointment getAppointment() { return appointment; }
     public String getTitle() { return title; }
+    public BigDecimal getStandalonePrice() { return standalonePrice; }
     public Set<InspirationTag> getTags() { return tags; }
     public Instant getCreatedAt() { return createdAt; }
     public List<NailSetMedia> getMedia() { return media; }

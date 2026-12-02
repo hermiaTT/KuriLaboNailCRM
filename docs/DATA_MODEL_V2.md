@@ -229,12 +229,18 @@ Keeping the request separate preserves its history even after the appointment re
 
 - `id`
 - `title`
+- `standalone_price` (nullable, admin-only; used only when no appointment is linked)
 - `source_collection_item_id` (nullable)
 - `published`
 - `created_by`
 - `created_at`
 - `updated_at`
 - `deleted_at`
+
+When an inspiration item is linked to a completed appointment, its displayed
+price is derived from `appointment.final_price`; `standalone_price` is cleared
+and is not restored automatically if the item is later unlinked. Client-facing
+DTOs never expose either price.
 
 ### `inspiration_item_media`
 
