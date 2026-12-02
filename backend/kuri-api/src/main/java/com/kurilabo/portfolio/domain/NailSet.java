@@ -15,6 +15,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -48,6 +49,7 @@ public class NailSet {
             inverseJoinColumns = @JoinColumn(name = "tag_id")
     )
     @OrderBy("name asc")
+    @BatchSize(size = 50)
     private Set<InspirationTag> tags = new LinkedHashSet<>();
 
     @Column(nullable = false)

@@ -37,8 +37,14 @@ function dateKey(year: number, month: number, day: number) {
 }
 
 function todayKey() {
-  const now = new Date();
-  return dateKey(now.getFullYear(), now.getMonth(), now.getDate());
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'America/Vancouver',
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${value.year}-${value.month}-${value.day}`;
 }
 
 function addDaysKey(value: string, amount: number) {
@@ -77,10 +83,10 @@ function durationLabel(minutes: number) {
 
 export default function BookScreen() {
   useLanguage();
-  const now = new Date();
-  const [viewYear, setViewYear] = useState(now.getFullYear());
-  const [viewMonth, setViewMonth] = useState(now.getMonth());
-  const [day, setDay] = useState(now.getDate());
+  const [todayYear, todayMonth, todayDay] = todayKey().split('-').map(Number);
+  const [viewYear, setViewYear] = useState(todayYear);
+  const [viewMonth, setViewMonth] = useState(todayMonth - 1);
+  const [day, setDay] = useState(todayDay);
   const [services, setServices] = useState<ServiceDefinition[]>([]);
   const [serviceId, setServiceId] = useState('');
   const [availability, setAvailability] = useState<Availability | null>(null);
@@ -120,20 +126,6 @@ export default function BookScreen() {
   }, []);
 
   useEffect(() => {
-    if (!blockedDates.has(selectedDate)) return;
-    for (let offset = 1; offset <= 366; offset += 1) {
-      const candidate = addDaysKey(selectedDate, offset);
-      if (!blockedDates.has(candidate)) {
-        const [year, month, nextDay] = candidate.split('-').map(Number);
-        setViewYear(year);
-        setViewMonth(month - 1);
-        setDay(nextDay);
-        break;
-      }
-    }
-  }, [blockedDates, selectedDate]);
-
-  useEffect(() => {
     if (!serviceId || selectedDate < todayKey()) return;
     setLoadingSlots(true);
     setSelectedTime('');
@@ -149,11 +141,11 @@ export default function BookScreen() {
 
   function changeMonth(delta: number) {
     const next = new Date(viewYear, viewMonth + delta, 1);
-    const currentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const currentMonth = new Date(todayYear, todayMonth - 1, 1);
     if (next < currentMonth) return;
     setViewYear(next.getFullYear());
     setViewMonth(next.getMonth());
-    setDay(next.getFullYear() === now.getFullYear() && next.getMonth() === now.getMonth() ? now.getDate() : 1);
+    setDay(next.getFullYear() === todayYear && next.getMonth() === todayMonth - 1 ? todayDay : 1);
     setCreated(null);
   }
 
@@ -269,7 +261,7 @@ export default function BookScreen() {
                 const key = dateKey(viewYear, viewMonth, value);
                 const blocked = blockedDates.has(key);
                 const disabled = key < todayKey() || blocked;
-                const active = value === day && !blocked;
+                const active = value === day;
                 return (
                   <Pressable
                     key={columnIndex}

@@ -55,8 +55,12 @@ export function ClientAppointmentsPage() {
   }, []);
 
   const now = Date.now();
-  const upcoming = appointments.filter((appointment) => !isPastAppointment(appointment, now));
-  const past = appointments.filter((appointment) => isPastAppointment(appointment, now));
+  const upcoming = appointments
+    .filter((appointment) => !isPastAppointment(appointment, now))
+    .sort((a, b) => a.startAt.localeCompare(b.startAt));
+  const past = appointments
+    .filter((appointment) => isPastAppointment(appointment, now))
+    .sort((a, b) => b.startAt.localeCompare(a.startAt));
   const setsByAppointment = useMemo(() => new Map(nailSets.filter((item) => item.appointmentId).map((item) => [item.appointmentId, item])), [nailSets]);
   const unlinkedHistory = nailSets.filter((item) => !item.appointmentId);
 

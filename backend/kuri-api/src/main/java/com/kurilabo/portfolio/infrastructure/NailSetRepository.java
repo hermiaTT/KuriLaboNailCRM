@@ -13,13 +13,13 @@ import java.util.UUID;
 public interface NailSetRepository extends JpaRepository<NailSet, UUID> {
 
     @Override
-    @EntityGraph(attributePaths = {"media", "media.mediaAsset", "client", "appointment", "tags"})
+    @EntityGraph(attributePaths = {"media", "media.mediaAsset", "client", "appointment"})
     Optional<NailSet> findById(UUID id);
 
-    @EntityGraph(attributePaths = {"media", "media.mediaAsset", "client", "appointment", "tags"})
+    @EntityGraph(attributePaths = {"media", "media.mediaAsset", "client", "appointment"})
     List<NailSet> findByPublishedTrueOrderByCreatedAtDesc();
 
-    @EntityGraph(attributePaths = {"media", "media.mediaAsset", "client", "appointment", "tags"})
+    @EntityGraph(attributePaths = {"media", "media.mediaAsset", "client", "appointment"})
     List<NailSet> findByClient_IdOrderByCreatedAtDesc(UUID clientId);
 
     boolean existsByAppointment_Id(UUID appointmentId);

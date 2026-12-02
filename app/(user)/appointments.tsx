@@ -44,6 +44,19 @@ function fmtDate(iso: string) {
 
 const HISTORY_STATUSES = new Set<Appointment['status']>(['CANCELLED', 'REJECTED', 'COMPLETED', 'NO_SHOW']);
 
+function isPastAppointment(appointment: Appointment, now: number) {
+  return HISTORY_STATUSES.has(appointment.status) || new Date(appointment.endAt).getTime() < now;
+}
+
+function compareAppointmentsByRelevance(a: Appointment, b: Appointment, now: number) {
+  const aPast = isPastAppointment(a, now);
+  const bPast = isPastAppointment(b, now);
+  if (aPast !== bPast) return aPast ? 1 : -1;
+  return aPast
+    ? b.startAt.localeCompare(a.startAt)
+    : a.startAt.localeCompare(b.startAt);
+}
+
 function timeTag(visit: Appointment) {
   if (HISTORY_STATUSES.has(visit.status)) return 'past';
   const start = new Date(visit.startAt).getTime();
@@ -101,7 +114,7 @@ export default function AppointmentsScreen() {
       setVisits(
         appointments
           .map((item) => ({ ...item, images: imagesByAppointment.get(item.id) ?? [] }))
-          .sort((a, b) => b.startAt.localeCompare(a.startAt)),
+          .sort((a, b) => compareAppointmentsByRelevance(a, b, Date.now())),
       );
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Unable to load your appointments.");

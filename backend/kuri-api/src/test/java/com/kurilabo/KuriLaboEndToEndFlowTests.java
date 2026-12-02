@@ -7,6 +7,7 @@ import com.kurilabo.auth.domain.UserRole;
 import com.kurilabo.auth.infrastructure.AppUserRepository;
 import com.kurilabo.user.domain.AdminProfile;
 import com.kurilabo.user.infrastructure.AdminProfileRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,7 @@ class KuriLaboEndToEndFlowTests {
     @Autowired AppUserRepository userRepository;
     @Autowired AdminProfileRepository adminProfileRepository;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired EntityManager entityManager;
 
     private String adminPhone;
     private String suffix;
@@ -393,9 +395,12 @@ class KuriLaboEndToEndFlowTests {
         mvc.perform(get("/api/v1/appointments/me").header("Authorization", bearer(clientToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == '" + pastVisitId + "')].status", hasItem("COMPLETED")));
+        entityManager.flush();
+        entityManager.clear();
         mvc.perform(get("/api/v1/nail-sets/mine").header("Authorization", bearer(clientToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.appointmentId == '" + pastVisitId + "')].title", hasItem("E2E nail set")));
+                .andExpect(jsonPath("$[?(@.appointmentId == '" + pastVisitId + "')].title", hasItem("E2E nail set")))
+                .andExpect(jsonPath("$[?(@.appointmentId == '" + pastVisitId + "')].images.length()", hasItem(1)));
         mvc.perform(get("/api/v1/inspiration").header("Authorization", bearer(clientToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.title == 'E2E nail set')].images.length()", hasItem(1)));
